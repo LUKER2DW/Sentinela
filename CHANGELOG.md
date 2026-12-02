@@ -7,6 +7,19 @@ All notable changes to Sentinela. The format follows
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-02
+
+### Security
+- The Android build uses a patched archive extractor (tar 8.0.5) with Capacitor 8.
+  The Android and web builds also update cross-spawn to 7.1.2. CI now audits
+  development dependencies in both builds.
+- The Android build checks the downloaded Gradle 8.14.8 distribution against
+  its published SHA-256. The server and detector base images and the GitHub
+  Actions used to build and check releases have updated pins.
+
+### Changed
+- Browsers that need H.265 conversion now use @hevcjs/core 1.9.1.
+
 ## [1.9.0] - 2026-11-27
 
 Security release: the ten findings of an outside review of 1.8.0, fixed.
@@ -488,7 +501,9 @@ The first public release. Highlights of what is in it:
   with checksum checks and automatic rollback; System → Updates shows
   the schedule and these notes.
 
-[Unreleased]: https://github.com/LUKER2DW/Sentinela/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/LUKER2DW/Sentinela/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/LUKER2DW/Sentinela/compare/v1.9.0...v1.9.1
+[1.9.0]: https://github.com/LUKER2DW/Sentinela/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/LUKER2DW/Sentinela/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/LUKER2DW/Sentinela/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/LUKER2DW/Sentinela/compare/v1.5.1...v1.6.0
