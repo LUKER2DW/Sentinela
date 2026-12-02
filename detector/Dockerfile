@@ -7,7 +7,7 @@
 # Python packages come from requirements*.txt (made from the .in files),
 # every file pinned by hash (--require-hashes): a changed or swapped wheel
 # on either index fails the build.
-FROM python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f AS export
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS export
 COPY requirements-export.txt /tmp/
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1 libglib2.0-0 libxcb1 >/dev/null \
  && pip install --no-cache-dir --root-user-action ignore --require-hashes --no-deps \
@@ -18,7 +18,7 @@ RUN cd /export && YOLO_OFFLINE=1 python -c "from ultralytics import YOLO; YOLO('
  && python -c "import onnxruntime as o; s = o.InferenceSession('/export/yolo26n.onnx'); assert s.get_outputs()[0].shape == [1, 84, 4620], s.get_outputs()[0].shape"
 
 # 2. Runtime: ONNX Runtime + PyAV (bundled FFmpeg for RTSP/HEVC) + numpy.
-FROM python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1
 # sympy/mpmath are only used by onnxruntime's optional tooling, not inference.
 COPY requirements.txt /tmp/
