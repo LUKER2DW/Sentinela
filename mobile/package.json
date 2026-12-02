@@ -14,5 +14,10 @@
   "devDependencies": {
     "@capacitor/cli": "^8.5.2",
     "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.0.5"
+    }
   }
 }
