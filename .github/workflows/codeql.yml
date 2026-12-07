@@ -66,19 +66,19 @@ jobs:
           npm ci --no-audit --no-fund
           npx cap sync android
           cd android && ./gradlew :capacitor-android:compileDebugJavaWithJavac :capacitor-cordova-android-plugins:compileDebugJavaWithJavac --no-daemon
-      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
       - if: matrix.build-mode == 'autobuild'
-        uses: github/codeql-action/autobuild@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       # The Android app's own Java, compiled with its real classpath (the
       # runner image ships the Android SDK). Debug: no signing key needed.
       - if: matrix.language == 'java-kotlin'
         name: Build the app (analysed)
         working-directory: mobile/android
         run: ./gradlew :app:compileDebugJavaWithJavac --no-daemon
-      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
