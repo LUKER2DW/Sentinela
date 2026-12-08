@@ -9,7 +9,7 @@ sent by the DVRIP driver.
 
 Measurements and firmware/config observations are dated evidence. They do
 not imply a fresh hardware check or completion of the hardening checklist.
-Current deployment uses go2rtc 1.9.14; older transport tables retain the
+Current deployment uses go2rtc 1.10.0; older transport tables retain the
 version measured at their original date.
 
 ## 1. Known facts (from v1 Sentinela hardware work, 2026-07)

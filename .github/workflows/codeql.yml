@@ -19,6 +19,9 @@ permissions:
 jobs:
   analyze:
     name: analyze (${{ matrix.language }})
+    # Code scanning and the dependency graph need GitHub Advanced Security on a private
+    # repository: run only where the repository is public (the published mirror).
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

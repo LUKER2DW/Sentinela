@@ -7,6 +7,15 @@ All notable changes to Sentinela. The format follows
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-07
+
+### Security
+- go2rtc 1.10.0 (from 1.9.14): its WebRTC/DTLS library, Go runtime and
+  x/crypto include the fixes for the critical advisories against 1.9.14.
+- The server and detector images apply Debian's security updates at build
+  time (FFmpeg 7.1.6, OpenSSL 3.5.10, zlib, zstd, PCRE2) and have updated
+  base image pins.
+
 ## [1.9.1] - 2026-12-02
 
 ### Security
@@ -501,7 +510,8 @@ The first public release. Highlights of what is in it:
   with checksum checks and automatic rollback; System → Updates shows
   the schedule and these notes.
 
-[Unreleased]: https://github.com/LUKER2DW/Sentinela/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/LUKER2DW/Sentinela/compare/v1.9.2...HEAD
+[1.9.2]: https://github.com/LUKER2DW/Sentinela/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/LUKER2DW/Sentinela/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/LUKER2DW/Sentinela/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/LUKER2DW/Sentinela/compare/v1.7.0...v1.8.0
