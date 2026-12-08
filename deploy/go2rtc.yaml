@@ -15,7 +15,7 @@ api:
   local_auth: true
   allow_paths: ["/api/ws", "/api/streams", "/api/frame.jpeg", "/api/restart", "/api/exit"]
 rtsp:
-  # Internal restream (the detector's substreams). go2rtc 1.9.14 lets
+  # Internal restream (the detector's substreams). go2rtc (1.9.14, 1.10.0) lets
   # loopback clients skip RTSP credentials, so none are set: it carries
   # video only, never a camera credential.
   listen: "127.0.0.1:8554"

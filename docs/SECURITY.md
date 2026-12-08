@@ -40,7 +40,7 @@ are superseded where noted by ADR-0019 and ADR-0020.
    `/api/ws`, `/api/streams`, `/api/frame.jpeg` and the restart and exit a cut needs. The password
    (`GO2RTC_API_PASSWORD`, `scripts/go2rtc-secret.sh`) is in `secrets.env`,
    which the detector (it decodes camera video) never gets; without it
-   go2rtc does not start. Residual: go2rtc 1.9.14 exempts loopback clients
+   go2rtc does not start. Residual: go2rtc (1.9.14, 1.10.0) exempts loopback clients
    from RTSP credentials, so any host-network container can still read the
    restream (video only, no credential) and add a publisher to a configured
    stream. Requests to cameras (ONVIF) never follow

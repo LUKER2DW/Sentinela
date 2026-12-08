@@ -24,7 +24,7 @@ import (
 // is disabled, demoted or deleted, or whose camera the user may no longer
 // see is stale.
 //
-// go2rtc 1.9.14 cannot drop one consumer, nor one stream's consumers:
+// go2rtc (1.9.14, 1.10.0) cannot drop one consumer, nor one stream's consumers:
 // DELETE /api/streams only takes the name out of its map (the stream and
 // its producer go on feeding the consumers they have) and rewrites go2rtc's
 // config file. So the only cut is a restart of go2rtc, which drops every
