@@ -72,10 +72,10 @@ public class AppLinksTest {
     @Test
     public void tvHandoffUsesOnlyThePairedOriginAndApprovalRoute() {
         String route = "/#/tv-approve?c=" + "a".repeat(43);
-        assertTrue(AppLinks.isTvLoginHandoff(route, "https://nvr.example.org:443", "https://nvr.example.org"));
-        assertFalse(AppLinks.isTvLoginHandoff(route, "https://other.example.org", "https://nvr.example.org"));
-        assertFalse(AppLinks.isTvLoginHandoff(route + "&more=1", "https://nvr.example.org", "https://nvr.example.org"));
-        assertFalse(AppLinks.isTvLoginHandoff("/#/recordings", "https://nvr.example.org", "https://nvr.example.org"));
+        assertTrue(AppLinks.isPairedTvApproval(route, "https://nvr.example.org:443", "https://nvr.example.org"));
+        assertFalse(AppLinks.isPairedTvApproval(route, "https://other.example.org", "https://nvr.example.org"));
+        assertFalse(AppLinks.isPairedTvApproval(route + "&more=1", "https://nvr.example.org", "https://nvr.example.org"));
+        assertFalse(AppLinks.isPairedTvApproval("/#/recordings", "https://nvr.example.org", "https://nvr.example.org"));
     }
 
     @Test

@@ -226,8 +226,9 @@ public class MainActivity extends BridgeActivity {
                 asked = null; // not a hierarchical URI
                 origin = null;
             }
-            if (path == null && (AppLinks.isHandoffRoute(asked) || (!television
-                    && AppLinks.isTvLoginHandoff(asked, origin, Connection.savedUrl(this))))) path = asked;
+            boolean invite = AppLinks.isHandoffRoute(asked);
+            boolean tvApproval = AppLinks.isPairedTvApproval(asked, origin, Connection.savedUrl(this));
+            if (path == null && (invite || (!television && tvApproval))) path = asked;
         }
         return path;
     }

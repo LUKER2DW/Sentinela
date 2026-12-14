@@ -103,7 +103,7 @@ final class Downloads {
     /** The SPA can ask for confirmation before requesting an MP4 from the server. */
     boolean video(String server, String path, String name, String agent) {
         String url = AppLinks.onServer(server, path);
-        if (url == null || !AppLinks.sameOrigin(server, activity.getBridge().getWebView().getUrl())) return false;
+        if (url == null || !AppLinks.sameOrigin(server, activity.pageUrl())) return false;
         return enqueue(new Request(url, name, MP4, agent));
     }
 
