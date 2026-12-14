@@ -57,7 +57,7 @@ public class NotifyService extends Service {
     }
 
     static boolean enabled(Context c) {
-        return prefs(c).getBoolean("enabled", false);
+        return !Connection.television(c) && prefs(c).getBoolean("enabled", false);
     }
 
     static void setEnabled(Context c, boolean on) {

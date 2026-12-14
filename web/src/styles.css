@@ -604,6 +604,9 @@ table.table { width: 100%; border-collapse: collapse; }
 .auth-brand .lh-mark { width: 64px; height: 64px; flex: none; }
 .auth-card h1 { font-size: 2.8rem; }
 .auth-lede { font-family: var(--serif); font-variation-settings: "SOFT" 100, "opsz" 24; font-size: 1.12rem; line-height: 1.5; color: var(--muted); max-width: 34ch; }
+.auth-loading .auth-card { gap: 12px; }
+.auth-loading-status { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--muted); font-size: 1.15em; }
+.auth-loading-status .spinner { flex: none; }
 .auth-form { position: relative; display: grid; gap: 16px; padding: 24px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
 .auth-compass { position: absolute; right: 32px; bottom: 32px; width: 170px; color: var(--doodle); opacity: 0.35; }
 .auth-anchor { position: absolute; left: 36px; top: 40px; width: 64px; color: var(--doodle); opacity: 0.35; transform: rotate(-14deg); }
@@ -1191,6 +1194,7 @@ table.table { width: 100%; border-collapse: collapse; }
   .auth-anchor { display: block; left: auto; right: 22px; top: 6px; width: 40px; opacity: 0.3; z-index: 0; }
   .auth-compass { display: block; position: absolute; width: 150px; right: -40px; bottom: -44px; opacity: 0.2; z-index: 0; }
   .auth-panel { overflow: hidden; }
+  .auth-loading .auth-panel { padding-bottom: max(14vh, var(--sa-bottom)); }
   /* The theme button (sun/moon) sits in that corner: one sky body only. */
   .auth-art .pano-sun, :root[data-theme="dark"] .auth-art .pano-moon { display: none; }
 }
@@ -1861,8 +1865,8 @@ textarea.viewer-text.editing { border: 0; outline: none; resize: none; backgroun
 }
 
 /* ---------- invites and sign-in ---------- */
-.auth-remember { align-items: flex-start; min-height: 0; font-size: 0.92rem; cursor: pointer; }
-.auth-remember input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--sea); flex: none; }
+.auth-remember { align-items: center; min-height: 0; font-size: 0.92rem; cursor: pointer; }
+.auth-remember input { margin: 0; width: 18px; height: 18px; accent-color: var(--sea); flex: none; }
 .device-row { justify-content: flex-start; gap: 12px; }
 .device-row .grow { flex: 1; min-width: 0; }
 .device-icon { width: 36px; height: 36px; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--sea-soft); color: var(--sea-strong); flex: none; }

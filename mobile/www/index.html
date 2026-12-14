@@ -57,6 +57,10 @@
       .card p { margin: 0 0 4px; color: var(--muted); }
       .card .why { font-size: .82rem; color: var(--muted); opacity: .8; }
       a.button { display: block; height: 46px; line-height: 44px; border-radius: 14px; text-decoration: none; font-weight: 600; }
+      body.tv { display: grid; place-items: center; }
+      .tv main { width: min(100%, 31rem); }
+      .tv header .scene { display: none; }
+      .tv :is(button, input, a):focus { outline: 3px solid #d69633; outline-offset: 3px; }
     </style>
   </head>
   <body>
@@ -155,6 +159,15 @@
         cap && cap.nativePromise ? cap.nativePromise("SentinelaConnection", method, opts || {}) : Promise.reject(new Error(tr("Open this in the Android app")));
       const $ = (id) => document.getElementById(id);
       const msg = (e) => String((e && (e.message || e.errorMessage)) || e || tr("failed")).replace(/^Error:\s*/, "");
+      const television = /\bSentinelaTV\/\d+\b/.test(navigator.userAgent);
+      if (television) {
+        document.body.classList.add("tv");
+        $("scan").hidden = true;
+        $("lede").textContent = LANG_PT
+          ? "Digite o endereço do servidor ou cole o código de pareamento do Sentinela."
+          : "Enter the server address or paste the Sentinela pairing code.";
+        document.querySelector(".note").hidden = true;
+      }
 
       // A pairing code is the QR's link: sentinela://pair?url=https://…&pin=<sha256>.
       function parseCode(text) {
@@ -189,10 +202,15 @@
         $("choose").hidden = off;
         $("title").textContent = off ? tr("No connection to the home") : tr("Where is the home?");
         $("lede").hidden = off;
+        if (television) $(off ? "off-retry" : "u-domain").focus();
         if (!off) return;
         // A certificate the app cannot check is not a network problem:
         // only pairing again (the code carries the certificate) fixes it.
-        $("off-text").textContent = tr(
+        $("off-text").textContent = television
+          ? s.offlineWhy === "invalid HTTPS certificate"
+            ? (LANG_PT ? "Confira o certificado da casa usando o código de pareamento." : "Verify the home's certificate using the pairing code.")
+            : (LANG_PT ? "Confira a conexão da TV e tente novamente." : "Check the TV's connection and try again.")
+          : tr(
           s.offlineWhy === "invalid HTTPS certificate"
             ? "This home uses its own certificate, and this app does not have it (or the home's certificate changed). Tap Change the address, type the home's address and confirm its code, or point the camera at the QR code in System → App."
             : "The home server did not respond. Check this phone's internet connection. On home Wi-Fi, if the router does not allow its own public IP from inside, try over 4G.",
@@ -294,6 +312,7 @@
         $("confirm").hidden = false;
         $("go").hidden = true;
         $("scan").hidden = true;
+        if (television) $("confirm-yes").focus();
         $("confirm-yes").onclick = async () => {
           $("confirm-yes").disabled = true;
           try {
@@ -307,7 +326,8 @@
       $("confirm-no").addEventListener("click", () => {
         $("confirm").hidden = true;
         $("go").hidden = false;
-        $("scan").hidden = false;
+        $("scan").hidden = television;
+        if (television) $("u-domain").focus();
       });
 
       load();

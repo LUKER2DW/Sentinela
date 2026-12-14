@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchSystem, get, type Camera, type Timeline } from "../lib/api";
+import { useCameras } from "../lib/cameras";
 import { href, navigate } from "../lib/router";
 import { useSession } from "../lib/session";
 import { useActiveEvents } from "../lib/liveEvents";
@@ -10,14 +11,11 @@ import { CameraSettings, PtzPanel } from "../components/CameraControls";
 import { DayRibbon, RibbonLegend } from "../components/DayRibbon";
 import { Boat } from "../components/Doodles";
 import { Icon } from "../components/Icon";
+import { TvScan } from "../components/TvScan";
 import { recordingDays } from "./SystemPage";
 import { initialStream } from "../lib/gestures";
 
 import { t, plural, fmtNum } from "../lib/i18n";
-export function useCameras() {
-  return useQuery({ queryKey: ["cameras"], queryFn: () => get<Camera[]>("/api/cameras"), staleTime: 60_000 });
-}
-
 export function useRecorderState(cameraId: string) {
   const sys = useQuery({ queryKey: ["system"], queryFn: fetchSystem, refetchInterval: 15_000 });
   const rec = sys.data?.recorders.find((r) => r.camera_id === cameraId);
@@ -68,14 +66,20 @@ export function LivePage({ params, autoFullscreen = false }: { params: URLSearch
 /** Uma câmera / Grade switch in the page header. */
 function ViewSwitch({ view, cam }: { view: "grid" | "single"; cam?: string }) {
   return (
-    <div className="segmented" role="group" aria-label={t("View")}>
-      <button aria-pressed={view === "single"} title={t("One camera, with controls")} onClick={() => navigate("live", { view: "single", ...(cam ? { cam } : {}) })}>
-        <Icon name="video" /> <span className="hide-sm">{t("Detailed")}</span>
-      </button>
-      <button aria-pressed={view === "grid"} title={t("All cameras in a grid")} onClick={() => navigate("live", { view: "grid" })}>
-        <Icon name="grid" /> <span className="hide-sm">{t("Grid")}</span>
-      </button>
-    </div>
+    <>
+      <div className="segmented" role="group" aria-label={t("View")}>
+        <button aria-pressed={view === "single"} title={t("One camera, with controls")} onClick={() => navigate("live", { view: "single", ...(cam ? { cam } : {}) })}>
+          <Icon name="video" /> <span className="hide-sm">{t("Detailed")}</span>
+        </button>
+        <button aria-pressed={view === "grid"} title={t("All cameras in a grid")} onClick={() => navigate("live", { view: "grid" })}>
+          <Icon name="grid" /> <span className="hide-sm">{t("Grid")}</span>
+        </button>
+      </div>
+      <a className="btn" href={href("tv")} aria-label={t("TV mode")} title={t("TV mode")}>
+        <Icon name="monitor" /> <span className="hide-sm">{t("TV mode")}</span>
+      </a>
+      <TvScan />
+    </>
   );
 }
 

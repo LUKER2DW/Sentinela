@@ -4,7 +4,7 @@ import { api, get, type ReviewItem, type ReviewList } from "../lib/api";
 import { navigate } from "../lib/router";
 import { useToast } from "../lib/session";
 import { eventLabel, fmtDay, fmtDuration, fmtHM, fmtTime, startOfDay, useNow } from "../lib/time";
-import { useCameras } from "./LivePage";
+import { useCameras } from "../lib/cameras";
 import { Fish } from "../components/Doodles";
 import { Icon } from "../components/Icon";
 import { ModeCard } from "../components/Notifications";

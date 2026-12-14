@@ -28,14 +28,28 @@
     <string name="unlock_subtitle">Use your fingerprint, face or screen lock</string>
 
     <!-- Downloads -->
-    <string name="downloading">Downloading %1$s</string>
-    <string name="download_saved">Saved to Downloads/Sentinela: %1$s</string>
-    <string name="download_failed">Could not download %1$s</string>
+    <string name="download_progress">Download in progress</string>
+    <string name="download_item">File %1$d of %2$d</string>
+    <string name="download_waiting">Waiting for the server to prepare the file…</string>
+    <string name="download_size">%1$s of %2$s · %3$d%%</string>
+    <string name="download_speed">%1$s/s</string>
+    <string name="download_remaining">Estimated time left · %1$s</string>
+    <string name="download_elapsed">Elapsed time · %1$s</string>
+    <string name="download_cancelling">Cancelling…</string>
+    <string name="download_cancelled">Download cancelled</string>
+    <string name="download_result_title">Download result</string>
+    <string name="download_result">Saved · %1$d\nFailed · %2$d</string>
+    <string name="download_saved">Saved in Downloads/Sentinela</string>
+    <string name="download_saved_private">Saved in Sentinela’s downloads folder</string>
+    <string name="download_open">Open file</string>
+    <string name="download_no_viewer">Android could not open this file.</string>
+    <string name="download_start_failed">Could not start the download.</string>
     <plurals name="download_confirm_title">
         <item quantity="one">Save this file?</item>
         <item quantity="other">Save %1$d files?</item>
     </plurals>
     <string name="download_confirm_text">It goes to Downloads/Sentinela, where other apps allowed to read your files can open it.</string>
+    <string name="download_confirm_private">The file will be saved in Sentinela’s downloads folder.</string>
     <string name="download_more">and %1$d more</string>
     <string name="download_save">Save</string>
 

@@ -50,6 +50,7 @@ type Server struct {
 	pubLim      *loginLimits
 	codes       *auth.CodeGuard // wrong TOTP codes in a row, per account
 	totpPending pendingTOTP
+	tvLogins    tvLogins
 	go2rtc      *url.URL
 	ctrl        map[string]*dvrip.Controller
 	ptzDrv      map[string]ptzDriver  // every camera with PTZ: DVRIP or ONVIF
@@ -193,9 +194,12 @@ func (s *Server) handler(zone string) http.Handler {
 	mux.HandleFunc("GET /api/setup", s.setupStatus)
 	mux.HandleFunc("POST /api/setup", privateOnly(s.setup))
 	mux.HandleFunc("POST /api/login", s.login)
+	mux.HandleFunc("POST /api/login/tv/start", s.tvLoginStart)
+	mux.HandleFunc("POST /api/login/tv/poll", s.tvLoginRedeem)
 	mux.HandleFunc("POST /api/invite/accept", s.acceptInvite)
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.Handle("GET /api/me", viewer(s.me))
+	mux.Handle("POST /api/me/tv-login", viewer(s.tvLoginDecision))
 	mux.Handle("POST /api/me/password", viewer(s.changeOwnPassword))
 	mux.Handle("GET /api/me/sessions", viewer(s.mySessions))
 	mux.Handle("POST /api/me/avatar", viewer(s.putAvatar))

@@ -173,8 +173,8 @@ func (s *Server) timelapseName(p tlParams) string {
 }
 
 // timelapse serves a timelapse: the prepared file when there is one (byte
-// ranges, so the player seeks and buffers normally), otherwise a
-// fragmented MP4 streamed while ffmpeg reads the keyframes.
+// ranges, so the player seeks and buffers normally). Without a prepared file,
+// finalize downloads and stream previews while ffmpeg reads the keyframes.
 func (s *Server) timelapse(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.timelapseParams(w, r)
 	if !ok {
@@ -214,10 +214,30 @@ func (s *Server) timelapse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cleanup()
-	args = append(args, "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1")
-	// Like export: a client that stops reading must not hold the slot.
 	ctx, cancel := context.WithTimeout(r.Context(), timelapseJobLimit)
 	defer cancel()
+	s.audit(r, "recording.timelapse", p.cam.ID, true, fmt.Sprintf("%s/%s every %s", p.from.Format(time.RFC3339), p.to.Sub(p.from), p.every))
+	if download {
+		work, err := s.newExportWork()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "temp file failed")
+			return
+		}
+		defer os.RemoveAll(work)
+		path := filepath.Join(work, "timelapse.mp4")
+		args = append(args, "-abort_on", "empty_output", "-movflags", "+faststart", path)
+		if err := exec.CommandContext(ctx, s.FFmpeg, args...).Run(); err != nil {
+			if r.Context().Err() == nil {
+				s.Log.Warn("timelapse download failed", "err", err)
+				writeErr(w, http.StatusInternalServerError, "could not prepare the timelapse")
+			}
+			return
+		}
+		serveFinalMP4(w, r.WithContext(ctx), path, s.timelapseName(p))
+		return
+	}
+	args = append(args, "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1")
+	// A client that stops reading must not hold the slot.
 	cmd := exec.CommandContext(ctx, s.FFmpeg, args...)
 	iw := newIdleWriter(w, streamWriteIdle, cancel)
 	defer iw.Close()
@@ -226,10 +246,6 @@ func (s *Server) timelapse(w http.ResponseWriter, r *http.Request) {
 	cmd.Stderr = &stderr
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "no-store")
-	if download {
-		w.Header().Set("Content-Disposition", `attachment; filename="`+s.timelapseName(p)+`"`)
-	}
-	s.audit(r, "recording.timelapse", p.cam.ID, true, fmt.Sprintf("%s/%s every %s", p.from.Format(time.RFC3339), p.to.Sub(p.from), p.every))
 	if err := cmd.Run(); err != nil && ctx.Err() == nil {
 		s.Log.Warn("timelapse failed", "err", err, "stderr", stderr.String())
 	}

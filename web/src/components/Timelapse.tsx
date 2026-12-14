@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { get } from "../lib/api";
+import { nativeVideoDownload } from "../lib/download";
 import { DAY_MS, fmtBytes, fmtHM } from "../lib/time";
 import { useCompact } from "../lib/viewport";
 import { Icon } from "./Icon";
@@ -231,7 +232,14 @@ function TimelapseDialog({ pick, onClose }: { pick: Pick; onClose: () => void })
           </div>
           <span className="grow" />
           {ready && bytes > 0 && <span className="muted small">{fmtBytes(bytes)}</span>}
-          <a className={`btn primary${ready ? "" : " disabled"}`} href={ready ? `${pick.url}&download=1` : undefined} download aria-disabled={!ready}>
+          <a className={`btn primary${ready ? "" : " disabled"}`} href={ready ? `${pick.url}&download=1` : undefined} download aria-disabled={!ready} onClick={(event) => {
+            if (!ready) return;
+            const native = nativeVideoDownload(`${pick.url}&download=1`, "timelapse.mp4");
+            if (native) {
+              event.preventDefault();
+              native.catch(() => setError(t("Could not start the download.")));
+            }
+          }}>
             <Icon name="download" />{" "}{t("Download")}
           </a>
         </div>

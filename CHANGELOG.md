@@ -7,6 +7,24 @@ All notable changes to Sentinela. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-14
+
+### Added
+- Android TV and Google TV open a dedicated live viewer from the same APK as
+  phones. The detailed view starts full-screen. Press OK to reveal Grid,
+  Detailed and sound controls. TV sign-in uses a QR code approved on a
+  phone already signed in to the same HTTPS server.
+
+### Fixed
+- Clip and timelapse exports produce finalized MP4 files with duration and
+  seek information while preserving the original streams.
+- Android downloads show progress, transfer speed and estimated time left.
+  Completed files can be opened from the download result, and interrupted
+  transfers discard the partial file.
+
+### Security
+- The server builds with Go 1.26.12 and a patched golang.org/x/net.
+
 ## [1.9.2] - 2026-12-07
 
 ### Security

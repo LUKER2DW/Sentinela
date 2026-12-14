@@ -63,6 +63,7 @@ final class PushMode {
 
     /** Process start: Firebase with the house config saved at the last registration. */
     static void startSavedFirebase(Context c) {
+        if (Connection.television(c)) return;
         String saved = NotifyService.prefs(c).getString("fcm.client", "");
         if (saved.isEmpty()) return;
         try {
@@ -73,7 +74,7 @@ final class PushMode {
     }
 
     static boolean isFirebase(Context c) {
-        return NotifyService.prefs(c).getBoolean("fcm.enabled", false);
+        return !Connection.television(c) && NotifyService.prefs(c).getBoolean("fcm.enabled", false);
     }
 
     static boolean enabled(Context c) {

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The only file this provider hands to the package installer is the update
-     APK that UpdatePlugin downloads into cache/update/. Nothing else in the
-     app's cache or in external storage is shareable through it. -->
+<!-- The update APK and the app's Android 7–9 downloads can be opened on demand. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="update" path="update/" />
+    <external-files-path name="downloads" path="Download/Sentinela/" />
 </paths>

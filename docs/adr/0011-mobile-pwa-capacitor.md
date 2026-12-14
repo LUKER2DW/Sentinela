@@ -32,17 +32,42 @@ unsupported device by transcoding on the server.
   and sideloaded updates.
 - MainActivity is exported, so intents only open `/#/` pages: a path in
   an extra counts only with the token the app's own notifications carry
-  (HMAC under a per-install key), and `sentinela://open` hands over invite
-  pages only. A download is saved only after the person confirms it. The
+  (HMAC under a per-install key). `sentinela://open` opens invite pages and
+  TV approval pages for the already paired address. A download is saved
+  only after the person confirms it. The
   native session copy is bound to the server and pin it came from, and
   every native request carrying it stays on that origin and pin, without
   redirects. Pairing another house (not one of the current house's listed
   addresses) clears that copy, the push registration and, before the new
   page loads, the WebView's cookies: the app signs out and alerts are
   turned on again there.
+- On Android, the download dialog shows elapsed time while the server
+  prepares an export, then bytes received, speed, and an estimated time
+  remaining when the file size is known. Exported clips are finalized MP4
+  files with a duration and seek index. Downloads become available to
+  other apps after the transfer finishes. On Android 10 and later they
+  appear in `Downloads/Sentinela`. The completion dialog can open the
+  file in a compatible external app.
 - The SPA uses bottom tabs, a grouped More (*Mais*) menu, visible subpage/folder back
   buttons and safe-area spacing. Camera configuration, users and audit
   remain desktop tasks.
+- The same APK opens a dedicated live viewer on Android TV. A browser can
+  also open `/#/tv` through **Live → TV mode**. The viewer starts in the
+  full-screen detailed view with one main stream. The grid opens up to
+  four camera substreams per page. A tap or OK shows the view and mute
+  controls until they have been idle for four seconds.
+  It uses the regular sign-in and camera permissions. The remote's arrows
+  move focus, OK selects, and Back returns from the detailed view to the
+  grid. Pair a TV by typing the address or pasting the pairing code. The
+  loading and TV sign-in screens share the Sentinela login artwork.
+- The TV sign-in screen generates a five-minute QR request on HTTPS. Scan it with the
+  phone's camera or the Sentinela scanner on Live, using the same paired
+  server address. Verify the code on both screens and approve with the
+  signed-in account. Only the TV can redeem the approval, once, into its own
+  session. The server rechecks the approving session and its two-step login
+  state at redemption. A household APK with a configured address and pin
+  uses that pair on first launch on TV. The generic APK learns its house
+  through pairing before it can generate a sign-in code.
 - The APK is built locally and signed with the persistent household key.
   It is not distributed through the Play Store; iOS remains a PWA.
 

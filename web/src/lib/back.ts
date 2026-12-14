@@ -4,6 +4,7 @@
 // (second press leaves).
 import { t } from "./i18n";
 import { EXIT_PLAYER_FULLSCREEN } from "./playerFullscreen";
+import { isNativeTv } from "./tv";
 
 declare global {
   interface Window {
@@ -40,6 +41,12 @@ function closeTopmost(): boolean {
 export function installBackHandler() {
   window.sentinelaBack = (canGoBack) => {
     if (closeTopmost()) return true;
+    const tvGrid = document.querySelector<HTMLButtonElement>(".tv-shell [data-tv-back]");
+    if (tvGrid) {
+      tvGrid.click();
+      return true;
+    }
+    if (isNativeTv()) return false;
     if (canGoBack) {
       history.back();
       return true;

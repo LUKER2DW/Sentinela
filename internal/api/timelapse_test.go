@@ -103,6 +103,11 @@ func TestTimelapsePrepare(t *testing.T) {
 	c := newClient(t, ts.URL)
 	c.do("POST", "/api/setup", `{"username":"admin","password":"long enough pw"}`)
 	q := "from=" + t0.Format(time.RFC3339) + "&to=" + t0.Add(time.Minute).Format(time.RFC3339) + "&every=10&fps=10"
+	code, _, raw := c.do("GET", "/api/cameras/cam1/timelapse?"+q+"&download=1", "")
+	if code != http.StatusOK {
+		t.Fatalf("download without a prepared timelapse = %d %s", code, raw)
+	}
+	finalMP4Duration(t, []byte(raw))
 	var state string
 	for i := 0; i < 100 && state != "ready"; i++ {
 		code, m, body := c.do("GET", "/api/cameras/cam1/timelapse/prepare?"+q, "")
