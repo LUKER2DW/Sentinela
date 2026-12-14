@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { get, type AuditEntry, type SystemInfo, fetchSystem } from "../lib/api";
 import { useSession } from "../lib/session";
 import { fmtBytes, fmtDuration, fmtTime, relative, spanDays } from "../lib/time";
-import { useCameras } from "./LivePage";
+import { useCameras } from "../lib/cameras";
 import { VolumeMeter } from "./CloudPage";
 import { AddCameraCard } from "../components/AddCamera";
 import { ReopenSetupGuide } from "../components/SetupGuide";

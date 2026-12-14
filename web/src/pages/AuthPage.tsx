@@ -7,17 +7,19 @@ import { loginError } from "../lib/loginError";
 import { offerToSavePassword, pickSavedPassword } from "../lib/credentials";
 import { appIntentURL, currentAppPath, isAndroidBrowser, tryOpenInAppOnce } from "../lib/openInApp";
 import { LighthouseMark } from "../components/Lighthouse";
-import { Panorama } from "../components/Panorama";
 import { Anchor, Compass } from "../components/Decor";
-import { ChartBackdrop } from "../components/Chart";
+import { EntryFrame } from "../components/EntryFrame";
 import { PasswordField } from "../components/PasswordField";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { moveTvFocus } from "../lib/tv";
+import { TvSignIn } from "../components/TvSignIn";
 
 interface Props {
   mode: "setup" | "login";
   onDone: (u: User) => void;
   downMessage?: string;
   onRetry?: () => void;
+  tv?: boolean;
 }
 
 interface Invite {
@@ -60,7 +62,7 @@ function saveLogin(name: string, remember: boolean) {
   }
 }
 
-export function AuthPage({ mode, onDone, downMessage, onRetry }: Props) {
+export function AuthPage({ mode, onDone, downMessage, onRetry, tv }: Props) {
   const setup = mode === "setup";
   const [invite, setInvite] = useState<Invite | null>(inviteFromLink);
   const inApp = canChangeConnection();
@@ -73,93 +75,101 @@ export function AuthPage({ mode, onDone, downMessage, onRetry }: Props) {
     setInvite(null);
   };
 
+  if (tv) return (
+    <EntryFrame tv onKeyDown={(event) => moveTvFocus(event, event.currentTarget)}>
+      <h1 className="tv-brand"><LighthouseMark still /> Sentinela</h1>
+      {downMessage || setup ? (
+        <div className="stack-sm">
+          <p>{setup ? t("Finish setting up the server on another device, then try again here.") : t("Could not connect to the server.")}</p>
+          <button className="btn primary block" onClick={onRetry} autoFocus>{t("Try again")}</button>
+        </div>
+      ) : (
+        <TvSignIn onDone={onDone} />
+      )}
+      {inApp && (downMessage || setup) && <button type="button" className="btn tv-auth-link" onClick={changeConnection}>{t("Change server address")}</button>}
+    </EntryFrame>
+  );
+
   return (
-    <div className="auth">
-      <div className="auth-art" aria-hidden="true">
-        <Panorama />
-      </div>
-      <div className="auth-panel">
-        <ChartBackdrop className="auth-chart" />
-        <ThemeToggle className="auth-top" />
-        <Compass className="auth-compass" />
-        <Anchor className="auth-anchor" />
-        <div className="auth-card">
-          <div className="auth-head">
-            <div className="auth-brand">
-              <LighthouseMark />
-              <h1>{t("Sentinela")}</h1>
-            </div>
-            <p className="auth-lede">
-              {t(
-                downMessage
-                  ? t("The server did not respond. Check this device's internet connection and try again.")
-                  : setup
-                    ? t("First access. Create the administrator account: it protects the cameras, the recordings and the files.")
-                    : invite
-                      ? t("First access: create your password to sign in to Sentinela.")
-                      : t("The house lighthouse: live cameras, recordings and your cloud, in one place."),
-              )}
-            </p>
-          </div>
-          {downMessage ? (
-            <div className="stack-sm">
-              <button className="btn block primary" onClick={onRetry}>
-                {t("Try again")}
-              </button>
-              {inApp && (
-                <button className="btn block" onClick={changeConnection}>
-                  {t("Change server address")}
-                </button>
-              )}
-            </div>
-          ) : setup ? (
-            <SetupForm onDone={onDone} />
-          ) : invite ? (
-            invite.code ? (
-              <>
-              {isAndroidBrowser() && (
-                <a className="btn block primary auth-open-app" href={appIntentURL(currentAppPath(), window.location.href)}>
-                  {t("Open in the Sentinela app")}
-                </a>
-              )}
-              <InviteForm
-                invite={invite}
-                onDone={(u) => {
-                  leaveInvite();
-                  onDone(u);
-                }}
-                onBack={back}
-              />
-              </>
-            ) : (
-              <div className="stack-sm">
-                <p className="notice error" role="alert">
-                  {t("This invite link is incomplete. Ask the administrator to send it again.")}
-                </p>
-                <button className="btn block" onClick={back}>
-                  {t("Go to sign-in")}
-                </button>
-              </div>
-            )
-          ) : (
-            <LoginForm onDone={onDone} />
+    <EntryFrame tools={<>
+      <ThemeToggle className="auth-top" />
+      <Compass className="auth-compass" />
+      <Anchor className="auth-anchor" />
+    </>}>
+      <div className="auth-head">
+        <div className="auth-brand">
+          <LighthouseMark />
+          <h1>{t("Sentinela")}</h1>
+        </div>
+        <p className="auth-lede">
+          {t(
+            downMessage
+              ? t("The server did not respond. Check this device's internet connection and try again.")
+              : setup
+                ? t("First access. Create the administrator account: it protects the cameras, the recordings and the files.")
+                : invite
+                  ? t("First access: create your password to sign in to Sentinela.")
+                  : t("The house lighthouse: live cameras, recordings and your cloud, in one place."),
           )}
-          {!downMessage && !setup && (
-            <p className="muted small auth-via">
-              {t("Connected by:")}{" "}{zoneLabel()}
-              {inApp && (
-                <>
-                  {" · "}
-                  <button type="button" className="linkish" onClick={changeConnection}>
-                    {t("change")}
-                  </button>
-                </>
-              )}
-            </p>
+        </p>
+      </div>
+      {downMessage ? (
+        <div className="stack-sm">
+          <button className="btn block primary" onClick={onRetry}>
+            {t("Try again")}
+          </button>
+          {inApp && (
+            <button className="btn block" onClick={changeConnection}>
+              {t("Change server address")}
+            </button>
           )}
         </div>
-      </div>
-    </div>
+      ) : setup ? (
+        <SetupForm onDone={onDone} />
+      ) : invite ? (
+        invite.code ? (
+          <>
+          {isAndroidBrowser() && (
+            <a className="btn block primary auth-open-app" href={appIntentURL(currentAppPath(), window.location.href)}>
+              {t("Open in the Sentinela app")}
+            </a>
+          )}
+          <InviteForm
+            invite={invite}
+            onDone={(u) => {
+              leaveInvite();
+              onDone(u);
+            }}
+            onBack={back}
+          />
+          </>
+        ) : (
+          <div className="stack-sm">
+            <p className="notice error" role="alert">
+              {t("This invite link is incomplete. Ask the administrator to send it again.")}
+            </p>
+            <button className="btn block" onClick={back}>
+              {t("Go to sign-in")}
+            </button>
+          </div>
+        )
+      ) : (
+        <LoginForm onDone={onDone} />
+      )}
+      {!downMessage && !setup && (
+        <p className="muted small auth-via">
+          {t("Connected by:")}{" "}{zoneLabel()}
+          {inApp && (
+            <>
+              {" · "}
+              <button type="button" className="linkish" onClick={changeConnection}>
+                {t("change")}
+              </button>
+            </>
+          )}
+        </p>
+      )}
+    </EntryFrame>
   );
 }
 

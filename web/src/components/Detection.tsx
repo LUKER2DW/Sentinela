@@ -5,7 +5,7 @@ import { setOverlay, useOverlay, type OverlayPrefs } from "../lib/overlay";
 import { useSession, useToast } from "../lib/session";
 import { relative } from "../lib/time";
 import { KIND_ICON, KIND_LABEL, MIN_SIZE, SENSITIVITY, type DetectionSettings, type ObjectKind, type Zone } from "../lib/zones";
-import { useCameras } from "../pages/LivePage";
+import { useCameras } from "../lib/cameras";
 import { Icon } from "./Icon";
 import { ZoneEditor } from "./ZoneEditor";
 

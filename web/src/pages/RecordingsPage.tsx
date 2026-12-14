@@ -8,13 +8,14 @@ import { DayRibbon, RibbonLegend } from "../components/DayRibbon";
 import { TimeRuler } from "../components/TimeRuler";
 import { Icon } from "../components/Icon";
 import { Boat, Fish } from "../components/Doodles";
-import { useCameras } from "./LivePage";
+import { useCameras } from "../lib/cameras";
 import { findSegment } from "../lib/segments";
 import { TimelapsePanel } from "../components/Timelapse";
 import { TimelinePreview } from "../components/TimelinePreview";
 import { frameFor, previewUrl } from "../lib/previewFrames";
 import { usePinchZoom } from "../lib/pinch";
 import { grabFrame, saveBlob, stamp } from "../lib/capture";
+import { nativeVideoDownload } from "../lib/download";
 import { nativeHevc } from "../lib/hevcFallback";
 import { playConverted } from "../lib/hevcRecording";
 
@@ -720,7 +721,15 @@ function ExportDialog({ camId, range, onClose }: { camId: string; range: { from:
               <Icon name="share" /> {sharing ? t("Preparing…") : t("Share")}
             </button>
           )}
-          <a className="btn primary" href={url} download onClick={() => window.setTimeout(onClose, 300)}>
+          <a className="btn primary" href={url} download onClick={(event) => {
+            const native = nativeVideoDownload(url, `sentinela-${camId}-${stamp(from)}.mp4`);
+            if (native) {
+              event.preventDefault();
+              native.then(onClose, () => toast(t("Could not start the download."), true));
+            } else {
+              window.setTimeout(onClose, 300);
+            }
+          }}>
             <Icon name="download" />{" "}{t("Download MP4")}
           </a>
         </div>

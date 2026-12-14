@@ -20,14 +20,28 @@
     <string name="unlock_title">Desbloquear o Sentinela</string>
     <string name="unlock_subtitle">Use a digital, o rosto ou o bloqueio de tela</string>
 
-    <string name="downloading">Baixando %1$s</string>
-    <string name="download_saved">Salvo em Downloads/Sentinela: %1$s</string>
-    <string name="download_failed">Não foi possível baixar %1$s</string>
+    <string name="download_progress">Download em andamento</string>
+    <string name="download_item">Arquivo %1$d de %2$d</string>
+    <string name="download_waiting">Aguardando o servidor preparar o arquivo…</string>
+    <string name="download_size">%1$s de %2$s · %3$d%%</string>
+    <string name="download_speed">%1$s/s</string>
+    <string name="download_remaining">Tempo restante estimado · %1$s</string>
+    <string name="download_elapsed">Tempo decorrido · %1$s</string>
+    <string name="download_cancelling">Cancelando…</string>
+    <string name="download_cancelled">Download cancelado</string>
+    <string name="download_result_title">Resultado do download</string>
+    <string name="download_result">Arquivos salvos · %1$d\nFalhas · %2$d</string>
+    <string name="download_saved">Salvo em Downloads/Sentinela</string>
+    <string name="download_saved_private">Salvo na pasta de downloads do Sentinela</string>
+    <string name="download_open">Abrir arquivo</string>
+    <string name="download_no_viewer">O Android não conseguiu abrir este arquivo.</string>
+    <string name="download_start_failed">Não foi possível iniciar o download.</string>
     <plurals name="download_confirm_title">
-        <item quantity="one">Salvar este arquivo?</item>
+        <item quantity="one">Salvar %1$d arquivo?</item>
         <item quantity="other">Salvar %1$d arquivos?</item>
     </plurals>
     <string name="download_confirm_text">Ele vai para Downloads/Sentinela, onde outros apps com acesso aos seus arquivos podem abri-lo.</string>
+    <string name="download_confirm_private">O arquivo será salvo na pasta de downloads do Sentinela.</string>
     <string name="download_more">e mais %1$d</string>
     <string name="download_save">Salvar</string>
 

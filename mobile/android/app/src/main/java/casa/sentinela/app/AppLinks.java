@@ -49,6 +49,11 @@ final class AppLinks {
         return page != null && HANDOFF.contains(page);
     }
 
+    /** A TV QR can open the narrow approval page on the house already paired here. */
+    static boolean isPairedTvApproval(String path, String origin, String paired) {
+        return path != null && path.matches("/#/tv-approve\\?c=[A-Za-z0-9_-]{43}") && sameOrigin(paired, origin);
+    }
+
     // ---------- notification tokens ----------
 
     /** HMAC-SHA256 of the path under the install's own key, hex; "" when it cannot be made. */

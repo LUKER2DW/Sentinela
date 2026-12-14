@@ -238,7 +238,7 @@ export const onUnauthorized = (l: Listener) => {
   return () => unauthorizedListeners.delete(l);
 };
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, options?: { allowSignedOut?: boolean }): Promise<T> {
   const headers: Record<string, string> = {};
   // A Blob (a profile picture) goes as it is; anything else as JSON.
   const raw = body instanceof Blob;
@@ -258,7 +258,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     data = null;
   }
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith("/api/login")) unauthorizedListeners.forEach((l) => l());
+    if (res.status === 401 && !options?.allowSignedOut && !path.startsWith("/api/login")) unauthorizedListeners.forEach((l) => l());
     const msg = (data as { error?: string } | null)?.error ?? `HTTP ${res.status}`;
     throw new ApiError(res.status, msg, (data as { mfa?: boolean } | null)?.mfa === true);
   }
@@ -267,7 +267,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return data as T;
 }
 
-export const get = <T>(path: string) => api<T>("GET", path);
+export const get = <T>(path: string, options?: { allowSignedOut?: boolean }) => api<T>("GET", path, undefined, options);
 
 /** Binary upload with session, CSRF, readable errors and byte progress. */
 export function apiUpload<T>(method: string, path: string, file: Blob, progress?: (percent: number) => void): Promise<T> {

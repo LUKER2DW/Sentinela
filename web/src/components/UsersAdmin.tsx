@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, get, type AuditEntry, type Camera, type Role, type User } from "../lib/api";
 import { useSession, useToast } from "../lib/session";
 import { fmtBytes, fmtDate, relative } from "../lib/time";
-import { useCameras } from "../pages/LivePage";
+import { useCameras } from "../lib/cameras";
 import { deviceName } from "./Devices";
 import { Icon } from "./Icon";
 

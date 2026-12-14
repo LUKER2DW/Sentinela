@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"os"
@@ -361,7 +362,7 @@ func (s *Server) protectSegment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// export streams a copy-only MP4 of [from, to) assembled from segments.
+// export assembles a finalized, copy-only MP4 of [from, to) before sending it.
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	cam := s.camera(w, r)
 	if cam == nil {
@@ -385,53 +386,111 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var list strings.Builder
+	var sourceBytes uint64
+	var offset time.Duration
 	for _, seg := range segs {
 		p := s.segmentPath(seg.Path)
 		if p == "" {
 			continue
 		}
+		if list.Len() == 0 {
+			offset = max(from.Sub(seg.Start), 0)
+		}
+		sourceBytes += uint64(max(seg.Bytes, 0))
 		fmt.Fprintf(&list, "file '%s'\n", strings.ReplaceAll(filepath.ToSlash(p), "'", `'\''`))
 	}
-	offset := from.Sub(segs[0].Start)
-	if offset < 0 {
-		offset = 0
+	if list.Len() == 0 {
+		writeErr(w, http.StatusNotFound, "no recording in this range")
+		return
 	}
-	tmp, err := os.CreateTemp("", "sentinela-concat-*.txt")
+	// /tmp in the deployment is RAM-backed. Keep the complete clip on the
+	// recordings disk and leave room for concurrent exports and recording.
+	work, err := s.newExportWork()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "temp file failed")
 		return
 	}
-	defer os.Remove(tmp.Name())
-	_, werr := tmp.WriteString(list.String())
-	if cerr := tmp.Close(); werr != nil || cerr != nil {
+	defer os.RemoveAll(work)
+	if d, err := s.diskUsage(work); err == nil && d.Total > 0 && sourceBytes > d.Free/uint64(cap(s.exportSem)+1) {
+		writeErr(w, http.StatusInsufficientStorage, "not enough space to prepare the export")
+		return
+	}
+	input := filepath.Join(work, "concat.txt")
+	output := filepath.Join(work, "clip.mp4")
+	if err := os.WriteFile(input, []byte(list.String()), 0o600); err != nil {
 		writeErr(w, http.StatusInternalServerError, "temp file failed")
 		return
 	}
-	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error",
+	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-abort_on", "empty_output_stream",
 		"-f", "concat", "-safe", "0",
-		"-ss", fmt.Sprintf("%.3f", offset.Seconds()), "-i", tmp.Name(),
+		"-ss", fmt.Sprintf("%.3f", offset.Seconds()), "-i", input,
 		"-t", fmt.Sprintf("%.3f", to.Sub(from).Seconds()),
-		"-map", "0", "-c", "copy", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"}
-	// A client that stops reading must not hold the slot (and ffmpeg) for ever:
-	// each write has an idle deadline, and the whole export a ceiling.
+		"-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart", output}
 	ctx, cancel := context.WithTimeout(r.Context(), exportMaxTime)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, s.FFmpeg, args...)
-	iw := newIdleWriter(w, streamWriteIdle, cancel)
-	defer iw.Close()
-	cmd.Stdout = iw
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
+	detail := from.Format(time.RFC3339) + "/" + to.Sub(from).String()
+	if err := exec.CommandContext(ctx, s.FFmpeg, args...).Run(); err != nil {
+		if r.Context().Err() == nil {
+			s.Log.Warn("export failed", "err", err)
+			s.audit(r, "recording.export", cam.ID, false, detail)
+			writeErr(w, http.StatusInternalServerError, "could not prepare the recording")
+		}
+		return
+	}
 	name := fmt.Sprintf("%s_%s.mp4", cam.ID, from.Local().Format("20060102-150405"))
+	s.audit(r, "recording.export", cam.ID, true, detail)
+	serveFinalMP4(w, r.WithContext(ctx), output, name)
+}
+
+func serveFinalMP4(w http.ResponseWriter, r *http.Request, path, name string) {
+	f, err := os.Open(path)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not open the prepared recording")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		writeErr(w, http.StatusInternalServerError, "could not read the prepared recording")
+		return
+	}
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	s.audit(r, "recording.export", cam.ID, true, from.Format(time.RFC3339)+"/"+to.Sub(from).String())
-	if err := cmd.Run(); err != nil && ctx.Err() == nil {
-		s.Log.Warn("export failed", "err", err, "stderr", stderr.String())
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+	if r.Method == http.MethodHead {
+		return
+	}
+	// This file is rebuilt for each request. Send it whole so a retry cannot
+	// splice bytes from two different exports if the available segments change.
+	iw := newIdleWriter(w, streamWriteIdle, nil)
+	iw.limit, _ = r.Context().Deadline()
+	defer iw.Close()
+	_, _ = io.Copy(iw, f)
+}
+
+func (s *Server) exportDir() string { return filepath.Join(s.Cfg.DataDir, "cache", "exports") }
+
+func (s *Server) newExportWork() (string, error) {
+	dir := s.exportDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create export directory: %w", err)
+	}
+	return os.MkdirTemp(dir, "clip-")
+}
+
+func pruneExports(dir string, now time.Time) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "clip-") {
+			continue
+		}
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > 2*exportMaxTime {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
 	}
 }
 
-// Streaming responses fed by ffmpeg (export, live timelapse).
 const (
 	// streamWriteIdle is how long one write to the client may block.
 	streamWriteIdle = 60 * time.Second
@@ -447,6 +506,7 @@ type idleWriter struct {
 	w     http.ResponseWriter
 	rc    *http.ResponseController
 	idle  time.Duration
+	limit time.Time
 	onErr func()
 }
 
@@ -456,7 +516,11 @@ func newIdleWriter(w http.ResponseWriter, idle time.Duration, onErr func()) *idl
 
 func (d *idleWriter) Write(p []byte) (int, error) {
 	// Not supported by every writer (tests): then there is just no deadline.
-	_ = d.rc.SetWriteDeadline(time.Now().Add(d.idle))
+	deadline := time.Now().Add(d.idle)
+	if !d.limit.IsZero() && d.limit.Before(deadline) {
+		deadline = d.limit
+	}
+	_ = d.rc.SetWriteDeadline(deadline)
 	n, err := d.w.Write(p)
 	if err != nil && d.onErr != nil {
 		d.onErr()

@@ -136,7 +136,8 @@ func (s *Server) closedDoor(next http.Handler) http.Handler {
 			anonDeadlines(w)
 		}
 		p := r.URL.Path
-		form := r.Method == http.MethodPost && (p == "/api/login" || p == "/api/logout" || p == "/api/invite/accept")
+		form := r.Method == http.MethodPost && (p == "/api/login" || p == "/api/logout" || p == "/api/invite/accept" ||
+			p == "/api/login/tv/start" || p == "/api/login/tv/poll")
 		open := form || r.Method == http.MethodGet && p == "/api/setup" ||
 			(r.Method == http.MethodGet || r.Method == http.MethodHead) && p != "/healthz" &&
 				!strings.HasPrefix(p, "/api/") && !strings.HasPrefix(p, "/stream/") && !strings.HasPrefix(p, "/internal/")

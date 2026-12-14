@@ -2,6 +2,8 @@ package casa.sentinela.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 
 import com.getcapacitor.CapConfig;
 
@@ -24,6 +26,12 @@ final class Connection {
     static final String PREFS = "connection";
     /** The only mode left; older installs may still say tailscale/tailnet/funnel. */
     static final String MODE = "domain";
+
+    static boolean television(Context c) {
+        int type = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+        return type == Configuration.UI_MODE_TYPE_TELEVISION
+                || c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+    }
 
     /**
      * Set when the chosen server did not answer (MainActivity): the next
@@ -219,6 +227,13 @@ final class Connection {
      */
     static void migrate(Context c) {
         SharedPreferences p = prefs(c);
+        // A household TV build already has an address and its trusted pin.
+        // Use that pair on first launch without changing a previously chosen server.
+        if (!p.contains("mode") && television(c) && URL.matcher(BuildConfig.DOMAIN_URL).matches()
+                && PIN.matcher(BuildConfig.PUBLIC_CERT_SHA256).matches()) {
+            p.edit().putString("mode", MODE).putString("url." + MODE, trimSlashes(BuildConfig.DOMAIN_URL))
+                    .putString("pin." + MODE, BuildConfig.PUBLIC_CERT_SHA256).apply();
+        }
         // Every launch: a pin in use but not saved (the build's default, or
         // the house's own listing) is saved with its address. A household
         // build's pin otherwise lived only in the APK, and updating to the
@@ -293,6 +308,7 @@ final class Connection {
             }
             // The JSON constructor cannot tell a debug build: say it here.
             android.put("webContentsDebuggingEnabled", BuildConfig.DEBUG);
+            if (television(c)) android.put("appendUserAgent", android.optString("appendUserAgent", "SentinelaApp/1") + " SentinelaTV/1");
         } catch (Exception e) {
             return CapConfig.loadDefault(c);
         }

@@ -272,10 +272,11 @@ func (s *Server) eventSnapshot(w http.ResponseWriter, r *http.Request) {
 }
 
 // PruneCaches trims the disk caches the API keeps on the recordings disk:
-// prepared timelapses (hours), Cloud thumbnails unused for 90 days, and the
+// prepared timelapses and stale exports, Cloud thumbnails unused for 90 days, and the
 // record of finished timelapse jobs. Called hourly.
 func (s *Server) PruneCaches() {
 	pruneTimelapses(s.timelapseDir(), time.Now())
+	pruneExports(s.exportDir(), time.Now())
 	s.tl.pruneJobs()
 	if s.thumbs != nil {
 		s.thumbs.Prune(90 * 24 * time.Hour)

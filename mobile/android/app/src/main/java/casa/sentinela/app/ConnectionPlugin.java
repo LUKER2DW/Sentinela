@@ -2,6 +2,10 @@ package casa.sentinela.app;
 
 import android.app.Activity;
 
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -18,6 +22,27 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
  */
 @CapacitorPlugin(name = "SentinelaConnection")
 public class ConnectionPlugin extends Plugin {
+
+    @PluginMethod
+    public void tvFullscreen(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || !Connection.television(activity)) {
+            call.resolve();
+            return;
+        }
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        getBridge().executeOnMainThread(() -> {
+            var window = activity.getWindow();
+            var insets = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (enabled) {
+                insets.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                insets.hide(WindowInsetsCompat.Type.systemBars());
+            } else {
+                insets.show(WindowInsetsCompat.Type.systemBars());
+            }
+            call.resolve();
+        });
+    }
 
     /**
      * Reads the home's pairing QR code (System -> App) with Google's code

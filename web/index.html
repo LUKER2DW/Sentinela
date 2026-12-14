@@ -11,9 +11,18 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>Sentinela</title>
+    <style>
+      .entry-placeholder {
+        position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px;
+        font: 600 1.25rem system-ui, sans-serif; color: #22221f; background: #f5f3ee;
+      }
+      @media (prefers-color-scheme: dark) { .entry-placeholder { color: #f1f6f4; background: #121a1c; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="entry-placeholder" role="status"><img src="/icon.svg" alt="" width="72" height="72" />Sentinela</div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

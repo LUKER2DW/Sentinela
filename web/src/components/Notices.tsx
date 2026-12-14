@@ -6,7 +6,7 @@ import { buildNotices, isRead, useNoticeReads, type Notice } from "../lib/notice
 import { href, navigate } from "../lib/router";
 import { eventLabel, fmtTime, relative, startOfDay, useNow } from "../lib/time";
 import { useCompact } from "../lib/viewport";
-import { useCameras } from "../pages/LivePage";
+import { useCameras } from "../lib/cameras";
 import { Icon } from "./Icon";
 
 import { t } from "../lib/i18n";

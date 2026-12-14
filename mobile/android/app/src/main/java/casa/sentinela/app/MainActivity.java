@@ -1,8 +1,6 @@
 package casa.sentinela.app;
 
-import android.app.DownloadManager;
 import android.app.KeyguardManager;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -11,16 +9,13 @@ import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.SystemClock;
-import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.CookieManager;
+import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
-import android.webkit.URLUtil;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -39,11 +34,7 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 
 /**
@@ -52,7 +43,7 @@ import java.net.HttpURLConnection;
  * (Connection) — plus the native pieces the WebView lacks:
  * - an app lock (fingerprint/face or the phone's screen lock) after 5 min in
  *   the background, so a borrowed unlocked phone does not open the cameras;
- * - downloads (Nuvem files, exported clips) through Android's DownloadManager,
+ * - downloads (Nuvem files, exported clips) with native progress and storage,
  *   carrying the session cookie only to the Sentinela server itself, and
  *   only after the person confirms them here.
  * Notifications come from NotifyService (a foreground service holding the
@@ -79,10 +70,16 @@ public class MainActivity extends BridgeActivity {
     private boolean rendererGone = false;
     private long lastBack = 0;
     private BiometricPrompt biometric;
+    private final Downloads downloads = new Downloads(this, this::locked);
+    private boolean television;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(NotifyPlugin.class);
+        television = Connection.television(this);
+        if (!television) {
+            registerPlugin(NotifyPlugin.class);
+            registerPlugin(DownloadPlugin.class);
+        }
         registerPlugin(ConnectionPlugin.class);
         registerPlugin(UpdatePlugin.class);
         registerPlugin(CredentialsPlugin.class);
@@ -99,7 +96,12 @@ public class MainActivity extends BridgeActivity {
         hardenWebView();
         tuneWebView();
         installBackButton();
-        installDownloads();
+        if (television) {
+            // Keep the monitor on while a paired TV is showing the house.
+            if (getBridge().getServerUrl() != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            downloads.install(webView, getBridge().getServerUrl());
+        }
         Notifier.createChannels(this);
         // Built here, not when locking: a BiometricPrompt made or shown
         // around onSaveInstanceState can throw IllegalStateException.
@@ -108,6 +110,7 @@ public class MainActivity extends BridgeActivity {
             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                 prompting = false;
                 if (cover != null) cover.setVisibility(View.GONE);
+                downloads.showProgress();
             }
 
             @Override
@@ -193,7 +196,8 @@ public class MainActivity extends BridgeActivity {
      *   URI, can start this exported activity with any extra, so an extra
      *   without that token is ignored.
      * - An invite opened in the phone's browser hands its page over as
-     *   {@code sentinela://open?path=/%23/invite...}: invite pages only.
+     *   {@code sentinela://open?path=/%23/invite...}: invite pages, or a TV
+     *   sign-in approval for the house already paired on this phone.
      * Only "/#/" pages: the part after "#" never reaches the server, so no
      * intent can make the signed-in WebView fetch an API path (an export, a
      * Cloud file) or any other site.
@@ -214,13 +218,17 @@ public class MainActivity extends BridgeActivity {
         if (data != null && Intent.ACTION_VIEW.equals(intent.getAction())
                 && "sentinela".equals(data.getScheme()) && "open".equals(data.getHost())) {
             intent.setData(null);
-            String asked;
+            String asked, origin;
             try {
                 asked = data.getQueryParameter("path");
+                origin = data.getQueryParameter("origin");
             } catch (RuntimeException e) {
                 asked = null; // not a hierarchical URI
+                origin = null;
             }
-            if (path == null && AppLinks.isHandoffRoute(asked)) path = asked;
+            boolean invite = AppLinks.isHandoffRoute(asked);
+            boolean tvApproval = AppLinks.isPairedTvApproval(asked, origin, Connection.savedUrl(this));
+            if (path == null && (invite || (!television && tvApproval))) path = asked;
         }
         return path;
     }
@@ -240,9 +248,10 @@ public class MainActivity extends BridgeActivity {
             lockPending = false;
             lock();
         }
+        downloads.resume();
         // Keep the notification service's copy of the session current and
         // bring it back after a sign-in (it stops when the session ends).
-        if (getBridge() != null && getBridge().getServerUrl() != null) {
+        if (!television && getBridge() != null && getBridge().getServerUrl() != null) {
             Session.refresh(this);
             NotifyService.start(this);
             PushMode.reconcile(this);
@@ -252,9 +261,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
-        // A download nobody confirmed before leaving is dropped.
-        if (downloadDialog != null) downloadDialog.dismiss();
-        pendingDownloads.clear();
+        downloads.pause();
         if (!isChangingConfigurations()) {
             lockPrefs().edit().putLong("background_at", System.currentTimeMillis()).apply();
         }
@@ -266,6 +273,12 @@ public class MainActivity extends BridgeActivity {
         // Shown from onResume, once the activity can host the prompt.
         if (lockDue()) lockPending = true;
         lockPrefs().edit().remove("background_at").apply();
+    }
+
+    @Override
+    public void onDestroy() {
+        downloads.destroy();
+        super.onDestroy();
     }
 
     // ---------- WebView as an app ----------
@@ -375,9 +388,13 @@ public class MainActivity extends BridgeActivity {
                 }
                 if (rendererGone) return;
                 WebView web = webView;
-                boolean can = web.canGoBack();
+                boolean can = !television && web.canGoBack();
                 web.evaluateJavascript("(window.sentinelaBack ? window.sentinelaBack(" + can + ") : false) === true", v -> {
                     if ("true".equals(v)) return;
+                    if (television) {
+                        moveTaskToBack(true);
+                        return;
+                    }
                     if (can) {
                         web.goBack();
                         return;
@@ -451,107 +468,12 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    // ---------- downloads ----------
-
-    /** A file the page asked to download, waiting for the person's OK. */
-    private static final class PendingDownload {
-        final String url, userAgent, mime, name;
-
-        PendingDownload(String url, String userAgent, String mime, String name) {
-            this.url = url;
-            this.userAgent = userAgent;
-            this.mime = mime;
-            this.name = name;
-        }
-    }
-
-    private static final int MAX_PENDING_DOWNLOADS = 50;
-    private final java.util.List<PendingDownload> pendingDownloads = new java.util.ArrayList<>();
-    private android.app.AlertDialog downloadDialog;
-
     private boolean locked() {
         return lockPending || (cover != null && cover.getVisibility() == View.VISIBLE);
     }
 
-    private void installDownloads() {
-        WebView web = webView;
-        final String server = getBridge().getServerUrl();
-        web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
-            // Only files from the Sentinela server itself, over HTTPS.
-            if (server == null || !AppLinks.sameOrigin(server, url)) return;
-            // Nothing is saved while the app is locked, nor without a tap
-            // here: the file lands in the shared Downloads folder, where other
-            // apps allowed to read files can open it.
-            if (locked() || pendingDownloads.size() >= MAX_PENDING_DOWNLOADS) return;
-            pendingDownloads.add(new PendingDownload(url, userAgent, mime, URLUtil.guessFileName(url, disposition, mime)));
-            askDownload();
-        });
-    }
-
-    /** One question for every file the page asked for (a multi-file download asks once). */
-    private void askDownload() {
-        if (isFinishing() || pendingDownloads.isEmpty()) return;
-        int n = pendingDownloads.size();
-        StringBuilder msg = new StringBuilder(getString(R.string.download_confirm_text)).append('\n');
-        int shown = Math.min(n, 5);
-        for (int i = 0; i < shown; i++) msg.append("\n\u2022 ").append(pendingDownloads.get(i).name);
-        if (n > shown) msg.append("\n").append(getString(R.string.download_more, n - shown));
-        String title = getResources().getQuantityString(R.plurals.download_confirm_title, n, n);
-        if (downloadDialog != null && downloadDialog.isShowing()) {
-            downloadDialog.setTitle(title);
-            downloadDialog.setMessage(msg);
-            return;
-        }
-        downloadDialog = new android.app.AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMessage(msg)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.download_save, (d, w) -> {
-                    java.util.List<PendingDownload> all = new java.util.ArrayList<>(pendingDownloads);
-                    pendingDownloads.clear();
-                    if (locked()) return;
-                    for (PendingDownload p : all) startDownload(p.url, p.name, p.mime, p.userAgent);
-                })
-                .setOnDismissListener(d -> {
-                    pendingDownloads.clear();
-                    downloadDialog = null;
-                })
-                .create();
-        downloadDialog.show();
-    }
-
-    /** A confirmed download, still only from the chosen server. */
-    private void startDownload(String url, String name, String mime, String userAgent) {
-        String server = getBridge().getServerUrl();
-        if (server == null || !AppLinks.sameOrigin(server, url)) return;
-        if (Pin.active()) {
-            // DownloadManager trusts only the system CAs: on the public
-            // address (self-signed, pinned) the app downloads by itself.
-            pinnedDownload(url, name, mime, userAgent);
-            return;
-        }
-        DownloadManager.Request req;
-        try {
-            req = new DownloadManager.Request(Uri.parse(url));
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Sentinela/" + name);
-        } catch (RuntimeException e) {
-            pinnedDownload(url, name, mime, userAgent);
-            return;
-        }
-        String cookie = CookieManager.getInstance().getCookie(url);
-        if (cookie != null) req.addRequestHeader("Cookie", cookie);
-        req.addRequestHeader("User-Agent", userAgent);
-        req.setTitle(name);
-        req.setMimeType(mime);
-        req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        try {
-            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-            dm.enqueue(req);
-            Toast.makeText(this, getString(R.string.downloading, name), Toast.LENGTH_SHORT).show();
-        } catch (RuntimeException e) {
-            // Download manager switched off, or no Downloads folder.
-            pinnedDownload(url, name, mime, userAgent);
-        }
+    boolean requestVideoDownload(String path, String name) {
+        return !television && downloads.video(getBridge().getServerUrl(), path, name, webView.getSettings().getUserAgentString());
     }
 
     private boolean pairingRefreshed;
@@ -590,53 +512,5 @@ public class MainActivity extends BridgeActivity {
                 if (c != null) c.disconnect();
             }
         }).start();
-    }
-
-    /** Download over the pinned connection into Downloads/Sentinela. */
-    private void pinnedDownload(String url, String name, String mime, String userAgent) {
-        String server = getBridge().getServerUrl();
-        final Session.Bound s = server == null ? null : Session.web(this, server);
-        if (s == null) return;
-        Toast.makeText(this, getString(R.string.downloading, name), Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            String msg;
-            HttpURLConnection c = null;
-            try {
-                c = s.openUrl(url);
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(60000);
-                c.setRequestProperty("User-Agent", userAgent);
-                if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
-                try (InputStream in = c.getInputStream(); OutputStream out = openDownload(name, mime)) {
-                    byte[] buf = new byte[64 * 1024];
-                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-                }
-                msg = getString(R.string.download_saved, name);
-            } catch (Exception e) {
-                msg = getString(R.string.download_failed, name);
-            } finally {
-                if (c != null) c.disconnect();
-            }
-            final String m = msg;
-            runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
-        }, "download").start();
-    }
-
-    private OutputStream openDownload(String name, String mime) throws IOException {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-            if (mime != null) v.put(MediaStore.Downloads.MIME_TYPE, mime);
-            v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Sentinela");
-            Uri item = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (item == null) throw new IOException("no downloads entry");
-            OutputStream out = getContentResolver().openOutputStream(item);
-            if (out == null) throw new IOException("cannot write");
-            return out;
-        }
-        // Android 9 and older: the app's own Downloads folder (no storage permission).
-        File dir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Sentinela");
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create folder");
-        return new FileOutputStream(new File(dir, name));
     }
 }
