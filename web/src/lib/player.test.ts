@@ -100,39 +100,42 @@ class FakePeer {
   setLocalDescription = vi.fn(async (offer: RTCSessionDescriptionInit) => { this.localDescription = offer; });
   setRemoteDescription = vi.fn(async () => {});
   addIceCandidate = vi.fn(async () => {});
-  getStats = vi.fn(async () => new Map());
+  getStats = vi.fn(async () => new Map<string, object>());
   constructor() {
     FakePeer.instances.push(this);
     const offer = FakePeer.offers.shift() ?? Promise.resolve({ type: "offer", sdp: "current-offer" } as const);
     this.createOffer = vi.fn(() => offer);
   }
   close() { this.connectionState = "closed"; }
+  changeState(state: string) { this.connectionState = state; this.onconnectionstatechange?.(); }
+  addVideo() { this.ontrack?.({ track: new FakeTrack("video"), receiver: { jitterBufferTarget: null } }); }
 }
 
-function fakeVideo() {
-  return {
-    src: "",
-    srcObject: null as unknown,
-    currentTime: 0,
-    playbackRate: 1,
-    disableRemotePlayback: false,
-    play: vi.fn(async () => {}),
-    load: vi.fn(),
-    removeAttribute: vi.fn(),
-    readyState: 0,
-    videoWidth: 0,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  };
+class FakeVideo extends EventTarget {
+  src = "";
+  srcObject: unknown = null;
+  currentTime = 0;
+  playbackRate = 1;
+  disableRemotePlayback = false;
+  play = vi.fn(async () => {});
+  load = vi.fn();
+  removeAttribute = vi.fn();
+  readyState = 0;
+  videoWidth = 0;
+  frame?: () => void;
+  requestVideoFrameCallback = (frame: () => void) => { this.frame = frame; return 0; };
+  cancelVideoFrameCallback = () => { this.frame = undefined; };
+  showFrame() { this.frame?.(); }
 }
 
 const players: LivePlayer[] = [];
+const TEST_START = 1_700_000_000_000;
 let queueNow = 0;
 let getUserMedia: ReturnType<typeof vi.fn>;
 let storage: Map<string, string>;
 
 function createPlayer(options: Partial<PlayerOptions> = {}) {
-  const video = fakeVideo();
+  const video = new FakeVideo();
   const status = vi.fn();
   const player = new LivePlayer(video as unknown as HTMLVideoElement, {
     cameraId: "cam1", stream: "main", prefer: "mse", onStatus: status, ...options,
@@ -161,7 +164,7 @@ function mseResponse(ws: FakeSocket, open = true) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  vi.setSystemTime(1_700_000_000_000);
+  vi.setSystemTime(TEST_START);
   queueNow = 0;
   storage = new Map();
   FakeSocket.instances = [];
@@ -182,8 +185,9 @@ beforeEach(() => {
   vi.stubGlobal("RTCRtpReceiver", { getCapabilities: () => ({ codecs: [{ mimeType: "video/H265" }] }) });
   vi.stubGlobal("MediaStream", FakeStream);
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+  vi.stubGlobal("document", { hidden: false });
   vi.stubGlobal("location", { protocol: "https:", host: "sentinela.test" });
-  vi.stubGlobal("performance", { now: () => queueNow });
+  vi.stubGlobal("performance", { now: () => Date.now() - TEST_START + queueNow });
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
@@ -234,7 +238,7 @@ describe("live player reconnect ownership", () => {
   });
 
   it("does not let old buffer events append or reconnect the replacement stream", async () => {
-    const { player } = createPlayer();
+    const { player, video } = createPlayer();
     const oldSocket = await connect(player);
     const oldBuffer = mseResponse(oldSocket).buffers[0];
     player.restart();
@@ -242,6 +246,7 @@ describe("live player reconnect ownership", () => {
     const socket = FakeSocket.instances.at(-1)!;
     socket.open();
     const buffer = mseResponse(socket).buffers[0];
+    video.showFrame();
     buffer.updating = true;
     const fragment = new ArrayBuffer(4);
     socket.receive(fragment);
@@ -269,7 +274,7 @@ describe("live player reconnect ownership", () => {
   });
 
   it("ignores an old socket open and queued messages after restart", async () => {
-    const { player } = createPlayer();
+    const { player, video } = createPlayer();
     player.start();
     await flush();
     const oldSocket = FakeSocket.instances[0];
@@ -278,6 +283,7 @@ describe("live player reconnect ownership", () => {
     const socket = FakeSocket.instances.at(-1)!;
     socket.open();
     const buffer = mseResponse(socket).buffers[0];
+    video.showFrame();
     const requests = [...socket.sent];
 
     oldSocket.open();
@@ -440,7 +446,7 @@ describe("WebRTC failure cooldown", () => {
       const unavailable = () => { throw new Error("storage unavailable"); };
       vi.stubGlobal("localStorage", { getItem: unavailable, setItem: unavailable, removeItem: unavailable });
     }
-    const { player } = createPlayer({ prefer: undefined });
+    const { player, video } = createPlayer({ prefer: undefined });
     await connect(player);
     const oldPeer = FakePeer.instances[0];
     oldPeer.connectionState = "failed";
@@ -449,11 +455,13 @@ describe("WebRTC failure cooldown", () => {
     const mseSocket = FakeSocket.instances.at(-1)!;
     mseSocket.open();
     mseResponse(mseSocket);
+    video.showFrame();
     expect(player.currentTransport).toBe("mse");
     expect(player.state).toBe("playing");
 
+    player.stop();
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
-    player.restart();
+    player.start();
     await flush();
     const rtcSocket = FakeSocket.instances.at(-1)!;
     rtcSocket.open();
@@ -500,6 +508,123 @@ describe("WebRTC failure cooldown", () => {
     const { player: lan } = createPlayer({ prefer: undefined });
     await connect(lan);
     expect(lan.currentTransport).toBe("webrtc");
+  });
+});
+
+describe("live video health", () => {
+  it("waits for video even when WebRTC connects, then opens MSE on the same stream", async () => {
+    const onTeardown = vi.fn();
+    const { player, video, status } = createPlayer({ prefer: undefined, onTeardown });
+    await connect(player);
+    const peer = FakePeer.instances[0];
+    peer.addVideo();
+    peer.changeState("connected");
+    const staleFrame = video.frame!;
+    expect(player.state).toBe("connecting");
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    const socket = FakeSocket.instances.at(-1)!;
+    socket.open();
+    mseResponse(socket);
+    staleFrame();
+    expect(onTeardown).not.toHaveBeenCalled();
+    expect(player.state).toBe("connecting");
+    expect(vi.mocked(api).mock.calls.map(([, path]) => path)).toEqual([
+      "/api/cameras/cam1/stream-ticket?stream=main", "/api/cameras/cam1/stream-ticket?stream=main",
+    ]);
+
+    video.showFrame();
+    expect(status).toHaveBeenLastCalledWith({ state: "playing", transport: "mse" });
+  });
+
+  it("moves a frozen WebRTC stream to MSE even as the media clock advances", async () => {
+    const onTeardown = vi.fn();
+    const { player, video, status } = createPlayer({ prefer: undefined, onTeardown });
+    await connect(player);
+    const peer = FakePeer.instances[0];
+    peer.addVideo();
+    peer.changeState("connected");
+    video.showFrame();
+    expect(status).toHaveBeenLastCalledWith({ state: "playing", transport: "webrtc" });
+
+    video.currentTime = 3;
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(player.currentTransport).toBe("webrtc");
+    video.currentTime = 4;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(player.currentTransport).toBe("mse");
+    expect(onTeardown).toHaveBeenCalledOnce();
+  });
+
+  it("keeps WebRTC after an isolated keyframe request, then falls back after repeated video requests", async () => {
+    const { player, video } = createPlayer({ prefer: undefined });
+    await connect(player);
+    const peer = FakePeer.instances[0];
+    let pliCount = 0;
+    peer.getStats.mockImplementation(async () => new Map([
+      ["video", { id: "video", type: "inbound-rtp", kind: "video", pliCount }],
+      ["audio", { id: "audio", type: "inbound-rtp", kind: "audio", pliCount: Date.now() }],
+    ]));
+    peer.addVideo();
+    video.showFrame();
+    await flush();
+
+    for (const count of [1, 1, 2]) {
+      pliCount = count;
+      await vi.advanceTimersByTimeAsync(2_000);
+      video.showFrame();
+      expect(player.currentTransport).toBe("webrtc");
+    }
+    pliCount = 3;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(player.currentTransport).toBe("mse");
+  });
+
+  it("reconnects MSE if the source opens but never shows a picture", async () => {
+    const { player } = createPlayer();
+    mseResponse(await connect(player));
+    expect(player.state).toBe("connecting");
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(player.state).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(api).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for video data in a browser without video frame callbacks", async () => {
+    const { player, video } = createPlayer();
+    Object.defineProperty(video, "requestVideoFrameCallback", { value: undefined });
+    mseResponse(await connect(player));
+    video.readyState = 2;
+    video.dispatchEvent(new Event("playing"));
+    expect(player.state).toBe("connecting");
+    video.videoWidth = 1280;
+    video.dispatchEvent(new Event("loadeddata"));
+    expect(player.state).toBe("playing");
+  });
+
+  it("leaves a WebRTC session in place while the tab is hidden", async () => {
+    const { player, video } = createPlayer({ prefer: undefined });
+    await connect(player);
+    FakePeer.instances[0].addVideo();
+    video.showFrame();
+    vi.stubGlobal("document", { hidden: true });
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(api).toHaveBeenCalledOnce();
+    expect(player.currentTransport).toBe("webrtc");
+  });
+
+  it("retries in WebRTC when a talk session stalls", async () => {
+    const { player, video } = createPlayer({ talk: true, prefer: undefined });
+    await connect(player);
+    FakePeer.instances[0].addVideo();
+    video.showFrame();
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(player.currentTransport).toBe("webrtc");
+    expect(vi.mocked(api).mock.calls.at(-1)?.[1]).toContain("stream=talk");
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(webrtcRecentlyFailed()).toBe(false);
   });
 });
 
@@ -550,7 +675,7 @@ describe("H.265 in a browser without it (ADR-0026)", () => {
     const orig = FakeMediaSource.isTypeSupported;
     FakeMediaSource.isTypeSupported = (t?: string) => !String(t).includes("hvc1");
     try {
-      const { player, status } = createPlayer();
+      const { player, status, video } = createPlayer();
       const ws = await connect(player);
       const asked = JSON.parse(ws.sent.at(-1)!);
       expect(asked.type).toBe("mse");
@@ -565,6 +690,7 @@ describe("H.265 in a browser without it (ADR-0026)", () => {
       await flush();
       ws2.receive(JSON.stringify({ type: "mse", value: 'video/mp4; codecs="avc1.640029"' }));
       FakeMediaSource.instances.at(-1)!.open();
+      video.showFrame();
       expect(status).toHaveBeenLastCalledWith(expect.objectContaining({ state: "playing", via: "substream" }));
     } finally {
       FakeMediaSource.isTypeSupported = orig;
