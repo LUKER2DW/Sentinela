@@ -1,0 +1,57 @@
+# Weekly dependency updates, grouped per ecosystem to keep PRs few.
+# cooldown: a version must be a week old (majors two) before it is proposed,
+# so a hijacked release is usually caught and pulled before it reaches us.
+# Security updates are not delayed.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7, semver-major-days: 14}
+    groups: {go: {patterns: ["*"]}}
+  - package-ecosystem: npm
+    directory: /web
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7, semver-major-days: 14}
+    groups: {web: {patterns: ["*"]}}
+    ignore:
+      # TypeScript 7 waits for typescript-eslint support; @types/node follows
+      # the Node LTS used in CI and the image (22).
+      - {dependency-name: typescript, update-types: ["version-update:semver-major"]}
+      - {dependency-name: "@types/node", update-types: ["version-update:semver-major"]}
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7, semver-major-days: 14}
+    groups: {mobile: {patterns: ["*"]}}
+    ignore:
+      - {dependency-name: typescript, update-types: ["version-update:semver-major"]}
+  # The Android build (Gradle plugin, AndroidX). Capacitor fixes the major
+  # lines it supports, so majors wait for a Capacitor upgrade.
+  - package-ecosystem: gradle
+    directory: /mobile/android
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups: {android: {patterns: ["*"]}}
+    ignore:
+      - {dependency-name: "*", update-types: ["version-update:semver-major"]}
+  # The detector's hash-locked Python packages (detector/requirements*.txt).
+  - package-ecosystem: pip
+    directory: /detector
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7, semver-major-days: 14}
+    groups: {detector: {patterns: ["*"]}}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups: {actions: {patterns: ["*"]}}
+  - package-ecosystem: docker
+    directories: [/, /detector]
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    ignore:
+      # Node stays on the LTS line; a new Go release is adopted on purpose.
+      - {dependency-name: node, update-types: ["version-update:semver-major"]}
+      - {dependency-name: golang, update-types: ["version-update:semver-major", "version-update:semver-minor"]}
+      - {dependency-name: python, update-types: ["version-update:semver-major", "version-update:semver-minor"]}

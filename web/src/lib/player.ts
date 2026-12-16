@@ -68,6 +68,8 @@ export function webrtcSupportsH265(): boolean {
 const transportKey = () => `sentinela.webrtcFailedAt.${getZone()}`;
 const TRANSPORT_TTL = 10 * 60_000;
 const MAX_QUEUE_MS = 2_000;
+const FIRST_FRAME_MS = 6_000;
+const STALL_MS = 4_000;
 /** How long a converted stream may take to show its first frame (the first
  *  GOP also loads the converter) before the next fallback is tried. */
 const CONVERT_FIRST_FRAME_MS = 15_000;
@@ -82,6 +84,9 @@ const MAX_QUEUE_BYTES = 8 * 1024 * 1024;
 export const WEBRTC_MAX_DELAY = 1.0;
 const LAG_CHECK_MS = 2_000;
 const LAG_SAMPLES = 3;
+// One keyframe request can fix a single glitch. Requests in successive
+// samples suggest the receiver is struggling to recover the picture.
+const KEYFRAME_REQUEST_SAMPLES = 2;
 
 // MSE live edge: seek when further behind than MSE_SEEK_LAG, keep about
 // MSE_CUSHION buffered (at the very edge every late fragment is a stall).
@@ -141,12 +146,13 @@ export class LivePlayer {
   private stopped = false;
   private retry = 0;
   private retryTimer?: number;
-  private fallbackTimer?: number;
+  private openingTimer?: number;
+  private removeFrameWatch?: () => void;
   private objectUrl?: string;
   private transport?: Transport;
   private webrtcFailedAt = 0;
-  private lagTimer?: number;
-  private lagSamples: (number | null)[] = [];
+  private statsTimer?: number;
+  private webrtcDelay: number | null = null;
   private micOn = false;
   // H.265 in a browser without it (ADR-0026): "convert" holds a conversion
   // slot and asks go2rtc for H.265 anyway (hevc.js turns it into H.264 here);
@@ -250,6 +256,7 @@ export class LivePlayer {
     this.ws = ws;
     const transport = this.pickTransport();
     this.transport = transport;
+    this.waitForFirstFrame(transport);
     ws.onopen = () => {
       if (this.ws !== ws) return;
       if (transport === "webrtc") void this.startWebRTC();
@@ -288,7 +295,7 @@ export class LivePlayer {
           try {
             await pc?.setRemoteDescription({ type: "answer", sdp: msg.value });
           } catch {
-            if (pc && pc === this.pc) this.scheduleRetry(t("video negotiation failed"));
+            if (pc && pc === this.pc) this.recoverVideo("webrtc", t("video negotiation failed"));
           }
         }
         break;
@@ -305,8 +312,8 @@ export class LivePlayer {
         this.openSourceBuffer(msg.value);
         break;
       case "error":
-        if (this.transport === "webrtc" && !this.opts.talk) {
-          this.fallbackToMSE();
+        if (this.transport === "webrtc") {
+          this.recoverVideo("webrtc", t("video negotiation failed"));
         } else if (this.transport === "mse" && !this.ms && !nativeHevc() && /codec/i.test(msg.value)) {
           // go2rtc found no codec this browser plays ("codecs not matched"):
           // H.265 without support. Other errors (no stream...) retry as usual.
@@ -326,6 +333,8 @@ export class LivePlayer {
     this.pc = pc;
     pc.addTransceiver("video", { direction: "recvonly" });
     if (this.opts.talk && canTalk()) {
+      // Time spent deciding whether to allow microphone access isn't a video timeout.
+      window.clearTimeout(this.openingTimer);
       try {
         const mic = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -342,6 +351,7 @@ export class LivePlayer {
         this.emit({ state: "error", message: t("Microphone blocked by the browser") });
         pc.addTransceiver("audio", { direction: "recvonly" });
       }
+      this.waitForFirstFrame("webrtc");
     } else {
       pc.addTransceiver("audio", { direction: "recvonly" });
     }
@@ -359,6 +369,7 @@ export class LivePlayer {
       }
       stream.addTrack(ev.track);
       if (this.video.srcObject !== stream) this.video.srcObject = stream;
+      if (ev.track.kind === "video") this.watchFrames("webrtc");
     };
     pc.onicecandidate = (ev) => {
       if (pc !== this.pc) return;
@@ -367,15 +378,9 @@ export class LivePlayer {
     pc.onconnectionstatechange = () => {
       if (pc !== this.pc) return;
       if (pc.connectionState === "connected") {
-        window.clearTimeout(this.fallbackTimer);
-        this.retry = 0;
         void this.video.play().catch(() => {});
-        rememberWebrtc(true);
-        this.watchWebrtcLag(pc);
-        this.emit({ state: "playing", transport: "webrtc" });
       } else if (pc.connectionState === "failed") {
-        if (!this.opts.talk) this.fallbackToMSE();
-        else this.scheduleRetry("WebRTC failed");
+        this.recoverVideo("webrtc", t("WebRTC failed"));
       }
     };
     try {
@@ -384,36 +389,47 @@ export class LivePlayer {
       await pc.setLocalDescription(offer);
       if (pc !== this.pc) return;
     } catch {
-      if (pc === this.pc) {
-        if (!this.opts.talk) this.fallbackToMSE();
-        else this.scheduleRetry(t("video negotiation failed"));
-      }
+      if (pc === this.pc) this.recoverVideo("webrtc", t("video negotiation failed"));
       return;
     }
     this.send({ type: "webrtc/offer", value: pc.localDescription!.sdp });
-    // If no media path within 6 s (firewall, codec), use MSE.
-    this.fallbackTimer = window.setTimeout(() => {
-      if (pc === this.pc && pc.connectionState !== "connected" && !this.opts.talk) this.fallbackToMSE();
-    }, 6000);
   }
 
-  /** Moves a WebRTC view whose jitter buffer keeps growing to MSE (not while talking: talk needs WebRTC). */
-  private watchWebrtcLag(pc: RTCPeerConnection) {
-    window.clearTimeout(this.lagTimer);
-    this.lagSamples = [];
-    if (this.opts.talk || this.opts.prefer === "webrtc") return;
-    const check = () => {
-      this.lagTimer = window.setTimeout(() => {
-        if (pc !== this.pc) return;
-        void this.bufferDelay().then((d) => {
-          if (pc !== this.pc) return;
-          this.lagSamples = [...this.lagSamples.slice(-(LAG_SAMPLES - 1)), d];
-          if (persistentlyLate(this.lagSamples)) this.fallbackToMSE();
-          else check();
+  private canFallbackToMSE() {
+    return !this.opts.talk && !this.opts.prefer && !!mediaSourceClass();
+  }
+
+  private watchWebrtc(pc: RTCPeerConnection) {
+    let previous: RTCInboundRtpStreamStats | undefined;
+    let lagSamples: (number | null)[] = [];
+    let requestingKeyframes = 0;
+    const check = async () => {
+      const report = document.hidden ? undefined : await pc.getStats().catch(() => undefined);
+      if (pc !== this.pc) return;
+      let current: RTCInboundRtpStreamStats | undefined;
+      if (!document.hidden) {
+        report?.forEach((stat) => {
+          if (stat.type === "inbound-rtp" && stat.kind === "video") current = stat as RTCInboundRtpStreamStats;
         });
-      }, LAG_CHECK_MS);
+      }
+      const sameStream = current && previous?.id === current.id ? previous : undefined;
+      const count = (current?.jitterBufferEmittedCount ?? 0) - (sameStream?.jitterBufferEmittedCount ?? 0);
+      const delay = (current?.jitterBufferDelay ?? 0) - (sameStream?.jitterBufferDelay ?? 0);
+      // Each interval measures current buffering independently of UI reads.
+      this.webrtcDelay = count > 0 && delay >= 0 ? delay / count : null;
+      lagSamples = [...lagSamples.slice(-(LAG_SAMPLES - 1)), sameStream ? this.webrtcDelay : null];
+      const needsKeyframe = sameStream && current && (
+        (current.pliCount ?? 0) > (sameStream.pliCount ?? 0) || (current.firCount ?? 0) > (sameStream.firCount ?? 0)
+      );
+      requestingKeyframes = needsKeyframe ? requestingKeyframes + 1 : 0;
+      previous = current;
+      if (this.canFallbackToMSE() && (persistentlyLate(lagSamples) || requestingKeyframes >= KEYFRAME_REQUEST_SAMPLES)) {
+        this.fallbackToMSE();
+        return;
+      }
+      this.statsTimer = window.setTimeout(() => void check(), LAG_CHECK_MS);
     };
-    check();
+    void check();
   }
 
   private fallbackToMSE() {
@@ -427,6 +443,7 @@ export class LivePlayer {
 
   private startMSE() {
     if (!mediaSourceClass()) {
+      this.teardown();
       this.emit({ state: "error", message: t("This browser cannot play live video (no MSE)") });
       return;
     }
@@ -501,6 +518,7 @@ export class LivePlayer {
     this.video.srcObject = null;
     this.objectUrl = URL.createObjectURL(ms);
     this.video.src = this.objectUrl;
+    this.watchFrames("mse");
     ms.addEventListener(
       "sourceopen",
       () => {
@@ -517,17 +535,9 @@ export class LivePlayer {
             else this.scheduleRetry(t("invalid video fragment"));
           });
           this.sb = sb;
+          if (this.hevcMode === "convert") this.waitForFirstFrame("mse");
           this.pump();
-          void this.video.play().catch(() => {});
-          if (this.hevcMode === "convert") {
-            // Converting: "playing" only once a converted frame is there, so
-            // the view's stall watchdog does not restart the first (slower)
-            // GOP; none within the deadline moves to the next fallback.
-            this.awaitConvertedFrame(ms);
-          } else {
-            this.retry = 0;
-            this.emit({ state: "playing", transport: "mse" });
-          }
+          if (ms === this.ms) void this.video.play().catch(() => {});
         } catch {
           if (this.hevcMode === "convert") void this.hevcFallback(t("conversion failed"));
           else this.scheduleRetry(t("codec not supported"));
@@ -535,25 +545,6 @@ export class LivePlayer {
       },
       { once: true },
     );
-  }
-
-  private convertTimer?: number;
-
-  private awaitConvertedFrame(ms: MediaSource) {
-    const v = this.video;
-    const shown = () => {
-      if (ms !== this.ms) return;
-      window.clearTimeout(this.convertTimer);
-      this.retry = 0;
-      this.emit({ state: "playing", transport: "mse" });
-    };
-    if (v.readyState >= 2 && v.videoWidth > 0) return shown();
-    v.addEventListener("loadeddata", shown, { once: true });
-    window.clearTimeout(this.convertTimer);
-    this.convertTimer = window.setTimeout(() => {
-      v.removeEventListener("loadeddata", shown);
-      if (ms === this.ms && this.hevcMode === "convert") void this.hevcFallback(t("conversion failed"));
-    }, CONVERT_FIRST_FRAME_MS);
   }
 
   /** The buffer fell behind: reopen from a fresh keyframe. While converting,
@@ -635,32 +626,96 @@ export class LivePlayer {
    * ahead of the playhead, or the WebRTC jitter buffer. Camera encoding and
    * network add a little on top; this is the part the player controls.
    */
-  async bufferDelay(): Promise<number | null> {
-    if (this.transport === "mse") {
-      const b = this.sb?.buffered;
-      if (!b || !b.length) return null;
-      return Math.max(0, b.end(b.length - 1) - this.video.currentTime);
-    }
-    const pc = this.pc;
-    if (!pc) return null;
-    const stats = await pc.getStats();
-    if (pc !== this.pc) return null;
-    let out: number | null = null;
-    stats.forEach((st) => {
-      const s = st as { type: string; kind?: string; jitterBufferDelay?: number; jitterBufferEmittedCount?: number };
-      if (s.type === "inbound-rtp" && s.kind === "video" && s.jitterBufferEmittedCount) {
-        const d = (s.jitterBufferDelay ?? 0) / s.jitterBufferEmittedCount;
-        const prev = this.jb;
-        this.jb = { delay: s.jitterBufferDelay ?? 0, count: s.jitterBufferEmittedCount };
-        // Delta since the last sample: current buffering, not the lifetime average.
-        out = prev && this.jb.count > prev.count ? (this.jb.delay - prev.delay) / (this.jb.count - prev.count) : d;
-      }
-    });
-    return out;
+  bufferDelay(): number | null {
+    if (this.transport === "webrtc") return this.webrtcDelay;
+    const b = this.sb?.buffered;
+    if (!b?.length) return null;
+    return Math.max(0, b.end(b.length - 1) - this.video.currentTime);
   }
-  private jb?: { delay: number; count: number };
 
   // ---------- lifecycle ----------
+
+  private waitForFirstFrame(transport: Transport) {
+    window.clearTimeout(this.openingTimer);
+    const converting = this.hevcMode === "convert";
+    this.openingTimer = window.setTimeout(() => {
+      if (document.hidden) this.waitForFirstFrame(transport);
+      else this.recoverVideo(transport, t("Video did not start"));
+    }, converting ? CONVERT_FIRST_FRAME_MS : FIRST_FRAME_MS);
+  }
+
+  private watchFrames(transport: Transport) {
+    if (this.removeFrameWatch) return;
+    const video = this.video;
+    const gen = this.gen;
+    const hasFrameCallback = typeof video.requestVideoFrameCallback === "function";
+    let frameCallback: number | undefined;
+    let stallTimer: number | undefined;
+    let shown = false;
+    let lastFrameAt = performance.now();
+    // Before video frame callbacks, prefer frame counters over the media
+    // clock, which also runs when only audio is arriving.
+    const progress = () => {
+      const quality = video.getVideoPlaybackQuality?.();
+      return quality?.totalVideoFrames ? quality.totalVideoFrames - quality.droppedVideoFrames : video.currentTime;
+    };
+    let lastProgress = 0;
+    const check = () => {
+      const now = performance.now();
+      if (!hasFrameCallback && video.readyState >= 2 && video.videoWidth > 0) {
+        const current = progress();
+        if (current !== lastProgress) lastFrameAt = now;
+        lastProgress = current;
+      }
+      if (document.hidden) lastFrameAt = now;
+      if (now - lastFrameAt >= STALL_MS) this.recoverVideo(transport, t("Video stopped updating"));
+      else stallTimer = window.setTimeout(check, 1000);
+    };
+    const show = () => {
+      lastFrameAt = performance.now();
+      if (shown) return;
+      shown = true;
+      window.clearTimeout(this.openingTimer);
+      this.retry = 0;
+      if (transport === "webrtc" && this.pc) {
+        if (this.canFallbackToMSE()) rememberWebrtc(true);
+        this.watchWebrtc(this.pc);
+      }
+      if (!hasFrameCallback) lastProgress = progress();
+      stallTimer = window.setTimeout(check, 1000);
+      this.emit({ state: "playing", transport });
+    };
+    const onFrame = () => {
+      if (gen !== this.gen) return;
+      frameCallback = video.requestVideoFrameCallback(onFrame);
+      show();
+    };
+    const onVideoData = () => {
+      if (!shown && video.readyState >= 2 && video.videoWidth > 0) show();
+    };
+    const onError = () => this.recoverVideo(transport, t("Video playback failed"));
+    video.addEventListener("error", onError);
+    if (hasFrameCallback) frameCallback = video.requestVideoFrameCallback(onFrame);
+    else {
+      video.addEventListener("loadeddata", onVideoData);
+      video.addEventListener("playing", onVideoData);
+    }
+    this.removeFrameWatch = () => {
+      window.clearTimeout(stallTimer);
+      if (frameCallback !== undefined) video.cancelVideoFrameCallback?.(frameCallback);
+      video.removeEventListener("error", onError);
+      video.removeEventListener("loadeddata", onVideoData);
+      video.removeEventListener("playing", onVideoData);
+    };
+  }
+
+  private recoverVideo(transport: Transport, message: string) {
+    if (transport === "webrtc" && this.canFallbackToMSE()) this.fallbackToMSE();
+    else if (this.hevcMode === "convert") {
+      if (this.state === "playing") this.backlogRestart();
+      else void this.hevcFallback(t("conversion failed"));
+    } else this.scheduleRetry(message);
+  }
 
   private scheduleRetry(message: string) {
     if (this.stopped) return;
@@ -674,19 +729,21 @@ export class LivePlayer {
 
   private teardown() {
     this.gen++;
-    window.clearTimeout(this.convertTimer);
-    window.clearTimeout(this.fallbackTimer);
-    window.clearTimeout(this.lagTimer);
-    this.lagSamples = [];
-    if (this.ws || this.pc || this.ms) this.opts.onTeardown?.();
+    window.clearTimeout(this.openingTimer);
+    window.clearTimeout(this.statsTimer);
+    this.webrtcDelay = null;
+    this.removeFrameWatch?.();
+    this.removeFrameWatch = undefined;
+    if (this.lastState === "playing" && (this.pc || this.ms)) this.opts.onTeardown?.();
     const ws = this.ws;
     this.ws = undefined;
     if (ws) {
       ws.onclose = null;
       ws.close();
     }
-    this.pc?.close();
+    const pc = this.pc;
     this.pc = undefined;
+    pc?.close();
     this.mic?.getTracks().forEach((t) => t.stop());
     this.mic = undefined;
     this.sb = undefined;
@@ -709,6 +766,5 @@ export class LivePlayer {
     }
     this.video.srcObject = null;
     this.video.playbackRate = 1;
-    this.jb = undefined;
   }
 }

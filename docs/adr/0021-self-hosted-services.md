@@ -146,6 +146,15 @@ on the household CPU without AVX; Alpine remains an explicit option.
 `scripts/deploy.sh --services` updates only the API/dashboard and apps
 agent, leaving independent recorders and media containers running.
 
+**Scheduled image updates.** A host operator can schedule
+`scripts/deploy-service-image.py` for an opted-in managed Compose service. The updater for
+that project must first verify and pull an immutable digest. The helper accepts one image-only
+service in a JSON-formatted Compose file with `pull_policy: never`. It changes only the digest
+within the configured repository and uses the apps agent's file revision check and deploy
+queue. It waits for the local health check and redeploys the former digest if validation fails.
+It leaves stopped services and projects with unapplied edits for the operator. The schedule
+and verification policy are installed on the host per service.
+
 **Network and exposure.** Services join bridges named `sn-*` (`sn-apps`,
 or one per Compose network). Ports come from `apps.port_first..last`
 (20000–20099). Exposure per service: *local* (127.0.0.1), *lan* (LAN and
