@@ -31,3 +31,9 @@ dev-config.yaml
 # Python bytecode embeds the path of the machine that ran the tests
 __pycache__/
 *.pyc
+
+# Maintainers' private notes (operational plan, research, firmware analysis):
+# kept outside this public repository, never committed.
+docs/PLAN.md
+docs/RESEARCH.md
+docs/CAMERA-private.md

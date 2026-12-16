@@ -60,6 +60,38 @@ jobs:
           GOTOOLCHAIN: auto
         run: go run "$OSV_SCANNER" scan source --recursive .
 
+  # Secrets and identities in the Git history. Fails the run.
+  #  - gitleaks over every commit (false positives in .gitleaksignore).
+  #  - every author and committer address is a GitHub noreply one, so no
+  #    personal e-mail reaches the public history.
+  secrets:
+    name: secrets (gitleaks, commit e-mails)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          tgz="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tgz"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" gitleaks
+      - name: gitleaks (whole history)
+        run: '"$RUNNER_TEMP/gitleaks" git . --redact --no-banner --gitleaks-ignore-path .gitleaksignore -v'
+      - name: Commit e-mails are GitHub noreply addresses
+        run: |
+          bad="$(git log --all --format='%h %ae%n%h %ce' | grep -Ev ' ([0-9]+\+)?[A-Za-z0-9._-]+(\[bot\])?@users\.noreply\.github\.com$| noreply@github\.com$' || true)"
+          if [ -n "$bad" ]; then
+            echo "$bad" | sed 's/^/::error::commit with a non-noreply e-mail: /'
+            exit 1
+          fi
+
   image:
     name: image (OS packages, report only)
     runs-on: ubuntu-latest
