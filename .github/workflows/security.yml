@@ -88,7 +88,9 @@ jobs:
         run: |
           bad="$(git log --all --format='%h %ae%n%h %ce' | grep -Ev ' ([0-9]+\+)?[A-Za-z0-9._-]+(\[bot\])?@users\.noreply\.github\.com$| noreply@github\.com$' || true)"
           if [ -n "$bad" ]; then
-            echo "$bad" | sed 's/^/::error::commit with a non-noreply e-mail: /'
+            while IFS= read -r line; do
+              echo "::error::commit with a non-noreply e-mail: $line"
+            done <<< "$bad"
             exit 1
           fi
 
