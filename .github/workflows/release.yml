@@ -72,9 +72,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - name: Version from the tag
@@ -108,10 +108,8 @@ jobs:
     permissions:
       contents: read
     env:
-      # The SDK tools that sign: build-tools 35.0.0 (the version the Android
-      # Gradle plugin 8.13 in mobile/android builds with) on the same Java as
-      # the android jobs, never whichever the runner image has newest.
-      BUILD_TOOLS: "35.0.0"
+      # Keep the signing tools in sync with the Android build.
+      BUILD_TOOLS: "37.0.0"
     steps:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -196,7 +194,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm

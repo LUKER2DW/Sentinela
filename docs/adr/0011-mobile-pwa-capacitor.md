@@ -20,7 +20,7 @@ unsupported device by transcoding on the server.
 
 ## Current decision
 
-- Capacitor 8 wraps the server origin. `Connection` selects `server.url`
+- Capacitor 9 wraps the server origin. `Connection` selects `server.url`
   at launch from the bundled start screen; cookies/CSRF remain same-origin.
 - ADR-0019 selected the public HTTPS path. Tailscale is optional private
   administration; embedded tailnet code is parked and Funnel is off.

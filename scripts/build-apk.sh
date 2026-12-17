@@ -14,7 +14,7 @@
 # Firebase is not built in: each house's server hands the app its own
 # project (data_dir/fcm/google-services.json, ADR-0020).
 #
-# Needs JDK 21 and the Android SDK (defaults: the per-user installs under
+# Needs Node.js 24+, JDK 21 and Android SDK 37 (per-user installs under
 # %LOCALAPPDATA% on Windows; set JAVA_HOME / ANDROID_HOME elsewhere).
 # The signing key lives OUTSIDE the repo in ~/.sentinela-android/ (created
 # on first run with a random password in a 0600 file). Back that folder up:
@@ -34,7 +34,7 @@ fi
 export JAVA_HOME ANDROID_HOME
 [[ -x "$JAVA_HOME/bin/java" || -x "$JAVA_HOME/bin/java.exe" ]] || { echo "JDK 21 not found (JAVA_HOME)" >&2; exit 1; }
 [[ -d "$ANDROID_HOME/build-tools" ]] || { echo "Android SDK not found (ANDROID_HOME)" >&2; exit 1; }
-BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+BT="$ANDROID_HOME/build-tools/37.0.0"
 ext=""; [[ -f "$BT/apksigner.bat" ]] && ext=".bat"
 
 # Java tools on Windows need native paths (Git Bash gives /c/...).
@@ -64,7 +64,7 @@ else
   echo "==> web wrapper (start screen default: ${SENTINELA_DOMAIN_URL:-from connection.json, if any})"
 fi
 npm ci --no-audit --no-fund --silent
-npm run sync --silent >/dev/null
+npm run sync --silent
 
 if [[ "$UNSIGNED" == 1 ]]; then
   echo "==> gradle assembleRelease (unsigned)"
