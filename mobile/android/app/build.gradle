@@ -45,6 +45,7 @@ tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
 android {
     namespace = "casa.sentinela.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId "casa.sentinela.app"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -87,7 +88,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (ks.exists() && ksPass.exists()) {
                 signingConfig signingConfigs.release
             }
@@ -102,9 +103,10 @@ android {
     }
 }
 
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+// AGP 9 only enables debug unit tests by default. CI also checks the release app.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.hostTests["UnitTest"].enable = true
     }
 }
 
@@ -129,7 +131,6 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'

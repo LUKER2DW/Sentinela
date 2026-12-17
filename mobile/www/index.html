@@ -97,6 +97,8 @@
         <p class="note">Type the home's address, or use the pairing code. With its own certificate, the app shows a code to compare with System → App on the computer. You can change it later in My account.</p>
       </form>
 
+      <button class="ghost" type="button" hidden id="lan" data-i18n="Allow local network access">Allow local network access</button>
+      <p class="err" id="lan-status" role="status" hidden></p>
       <footer class="rise" id="ver"></footer>
     </main>
     <script src="art/panorama.js"></script>
@@ -109,6 +111,8 @@
           "No computador, abra o Sentinela da casa em Sistema → Aplicativo e aponte a câmera do celular para o QR code. Ou cole aqui o código de pareamento ou o endereço.",
         "The home server did not respond. Check this phone's internet connection and try again.":
           "O servidor da casa não respondeu. Confira a internet deste celular e tente de novo.",
+        "Allow local network access": "Permitir acesso à rede local",
+        "To connect over Wi-Fi, allow local network access in Android settings.": "Para conectar pelo Wi-Fi, permita o acesso à rede local nos ajustes do Android.",
         "Try again": "Tentar de novo",
         "Change the address": "Trocar o endereço",
         "Pairing code or address": "Código de pareamento ou endereço",
@@ -193,8 +197,31 @@
         }
         $("u-domain").value = s.url || "";
         $("ver").textContent = "Sentinela " + s.version;
+        $("lan").hidden = !s.needsLanPermission;
         showOffline(s);
       }
+
+      $("lan").addEventListener("click", async () => {
+        const button = $("lan");
+        const status = $("lan-status");
+        button.disabled = true;
+        status.hidden = true;
+        try {
+          const result = await call("requestPermissions", { permissions: ["lan"] });
+          if (result.lan === "granted") {
+            button.hidden = true;
+            if (!$("offline").hidden) $("off-retry").click();
+          } else {
+            status.textContent = tr("To connect over Wi-Fi, allow local network access in Android settings.");
+            status.hidden = false;
+          }
+        } catch (e) {
+          status.textContent = msg(e);
+          status.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
 
       function showOffline(s) {
         const off = !!s.offline;

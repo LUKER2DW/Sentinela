@@ -67,7 +67,7 @@ XMEye/Xiongmai cameras also get PTZ, light and two-way audio. See
 
 **Development PC** (for updates and the Android app): Git, Docker Desktop
 (or Docker Engine), Go 1.26, Node.js 22 with npm, an SSH key for the
-server and, for the app, JDK 21 and the Android SDK.
+server and, for the app, Node.js 24 or newer, JDK 21 and Android SDK 37.
 
 ---
 
@@ -356,7 +356,11 @@ keep TLS end to end.
 
 ## 10. Android app
 
-The app is a Capacitor wrapper that loads the server's own UI over HTTPS
+The app requires Android 8.0 (API 26) or newer. On Android 17 and later,
+select **Allow local network access** on the pairing or offline screen if
+you connect to a server on the home network.
+
+The Capacitor wrapper loads the server's own UI over HTTPS
 (ADR-0011). **One APK serves every house**: it does not carry an address.
 The phone needs a way to reach the server from outside (section 8:
 Tailscale or the public address).
@@ -379,9 +383,9 @@ around a TLS error by disabling certificate checks.
 
 ### Build the APK
 
-Needs JDK 21, the Android SDK and Node.js. The signing key is created on the
-first run in `~/.sentinela-android/`; **back that folder up**: without it
-no update can be installed over the existing app.
+Use JDK 21, Android SDK 37 with Build Tools 37.0.0 and Node.js 24 or newer.
+The first build creates the signing key in `~/.sentinela-android/`.
+**Back that folder up** so you can sign updates for existing installations.
 
 ```bash
 SENTINELA_GENERIC_APK=1 ./scripts/build-apk.sh   # the APK anyone can use

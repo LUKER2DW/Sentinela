@@ -7,12 +7,7 @@ import android.content.res.Configuration;
 
 import com.getcapacitor.CapConfig;
 
-import org.json.JSONObject;
-
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 
 /**
  * How the app reaches the house. After the ADR-0019 trial only the home's
@@ -279,39 +274,18 @@ final class Connection {
         f.delete();
     }
 
-    /**
-     * Capacitor's config from the bundled capacitor.config.json with
-     * server.url replaced by this launch's choice.
-     */
-    @SuppressWarnings("deprecation")
+    /** Pick the paired origin before the bridge loads, or the bundled start screen when offline. */
     static CapConfig capConfig(Context c) {
-        JSONObject json;
-        try (InputStream in = c.getAssets().open("capacitor.config.json")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            json = new JSONObject(out.toString(StandardCharsets.UTF_8.name()));
-            JSONObject server = json.optJSONObject("server");
-            if (server == null) {
-                server = new JSONObject();
-                json.put("server", server);
-            }
-            String url = serverUrl(c);
-            if (url != null) server.put("url", url);
-            else server.remove("url");
-            // Failures are handled natively (MainActivity), not by an error page.
-            server.remove("errorPath");
-            JSONObject android = json.optJSONObject("android");
-            if (android == null) {
-                android = new JSONObject();
-                json.put("android", android);
-            }
-            // The JSON constructor cannot tell a debug build: say it here.
-            android.put("webContentsDebuggingEnabled", BuildConfig.DEBUG);
-            if (television(c)) android.put("appendUserAgent", android.optString("appendUserAgent", "SentinelaApp/1") + " SentinelaTV/1");
-        } catch (Exception e) {
-            return CapConfig.loadDefault(c);
-        }
-        return new CapConfig(c.getAssets(), json);
+        String agent = CapConfig.loadDefault(c).getAppendedUserAgentString();
+        if (agent == null || agent.isEmpty()) agent = "SentinelaApp/1";
+        return new CapConfig.Builder(c)
+                .setServerUrl(serverUrl(c))
+                .setAndroidScheme("https")
+                .setAppendedUserAgentString(television(c) ? agent + " SentinelaTV/1" : agent)
+                .setAllowMixedContent(false)
+                .setInitialFocus(true)
+                .setLoggingEnabled(BuildConfig.DEBUG)
+                .setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+                .create();
     }
 }

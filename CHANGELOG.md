@@ -7,6 +7,11 @@ All notable changes to Sentinela. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The Android app now requires Android 8.0 (API 26) or newer on phones and TVs.
+  On Android 17 and newer, you can grant local network access from the
+  pairing or offline screen.
+
 ## [1.10.0] - 2026-12-14
 
 ### Added

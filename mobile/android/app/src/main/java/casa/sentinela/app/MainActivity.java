@@ -322,7 +322,7 @@ public class MainActivity extends BridgeActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 String server = getBridge().getServerUrl();
-                if (server != null && url != null && url.startsWith(server)) refreshPairing(server);
+                if (AppLinks.sameOrigin(server, url)) refreshPairing(server);
             }
 
             @Override
@@ -333,15 +333,15 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                String server = getBridge().getServerUrl();
+                boolean paired = AppLinks.sameOrigin(getBridge().getServerUrl(), error.getUrl());
                 // The home's own self-signed certificate (pinned, Pin) on the
                 // chosen server: go on. Anything else: never.
-                if (server != null && error.getUrl() != null && error.getUrl().startsWith(server) && Pin.matches(error.getCertificate())) {
+                if (paired && Pin.matches(error.getCertificate())) {
                     handler.proceed();
                     return;
                 }
                 handler.cancel();
-                if (server != null && error.getUrl() != null && error.getUrl().startsWith(server)) {
+                if (paired) {
                     offline("invalid HTTPS certificate");
                 }
             }

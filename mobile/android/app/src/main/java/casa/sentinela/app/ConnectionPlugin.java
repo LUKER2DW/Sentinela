@@ -1,16 +1,20 @@
 package casa.sentinela.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.os.Build;
 
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
@@ -20,8 +24,21 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
  * read and set the house's address, retry after "no connection", and come
  * back to the start screen from the Sentinela pages.
  */
-@CapacitorPlugin(name = "SentinelaConnection")
+@CapacitorPlugin(
+        name = "SentinelaConnection",
+        permissions = @Permission(alias = "lan", strings = {Manifest.permission.ACCESS_LOCAL_NETWORK}))
 public class ConnectionPlugin extends Plugin {
+
+    // Only the bundled pairing and offline screens may ask for LAN access.
+    @Override
+    @PluginMethod
+    public void requestPermissions(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 37 || getBridge().getServerUrl() != null) {
+            call.unavailable();
+            return;
+        }
+        super.requestPermissions(call);
+    }
 
     @PluginMethod
     public void tvFullscreen(PluginCall call) {
@@ -119,6 +136,8 @@ public class ConnectionPlugin extends Plugin {
         }
         r.put("alternatives", alts);
         r.put("version", BuildConfig.VERSION_NAME);
+        r.put("needsLanPermission", Build.VERSION.SDK_INT >= 37 && getBridge().getServerUrl() == null
+                && getPermissionState("lan") != PermissionState.GRANTED);
         r.put("offline", Connection.offline != null);
         r.put("offlineWhy", Connection.offline == null ? "" : Connection.offline);
         call.resolve(r);

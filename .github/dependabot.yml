@@ -25,9 +25,6 @@ updates:
     cooldown: {default-days: 7, semver-major-days: 14}
     groups: {mobile: {patterns: ["*"]}}
     ignore:
-      # Capacitor majors need a native migration. Version 9 requires Node 24
-      # and drops Android 7 (API 24–25).
-      - {dependency-name: "@capacitor/*", update-types: ["version-update:semver-major"]}
       - {dependency-name: typescript, update-types: ["version-update:semver-major"]}
   # The Android build (Gradle plugin, AndroidX). Capacitor fixes the major
   # lines it supports, so majors wait for a Capacitor upgrade.

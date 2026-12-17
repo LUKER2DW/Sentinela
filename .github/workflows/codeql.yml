@@ -56,7 +56,7 @@ jobs:
       - if: matrix.language == 'java-kotlin'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       # Third-party Java (the Capacitor library, compiled from node_modules)
@@ -68,7 +68,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx cap sync android
-          cd android && ./gradlew :capacitor-android:compileDebugJavaWithJavac :capacitor-cordova-android-plugins:compileDebugJavaWithJavac --no-daemon
+          cd android && ./gradlew :capacitor-android:compileDebugJavaWithJavac --no-daemon
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
