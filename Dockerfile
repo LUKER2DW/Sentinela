@@ -1,7 +1,7 @@
 # Sentinela: one image, two roles (`serve` and `record`, ADR-0007).
 # Base images pinned by digest (AGENTS.md §2, SECURITY.md rule 7).
 
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS web
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
